@@ -92,7 +92,7 @@ def _runs_on_main(on: dict[Any, Any]) -> bool:
     return "main" in (push.get("branches") or [])
 
 
-def test_failure_watchlist_covers_every_main_workflow() -> None:
+def test_failure_watchlist_covers_main_workflows_and_tag_releases() -> None:
     watcher = _load(WATCHER)
     watched: set[str] = set(_on(watcher)["workflow_run"]["workflows"])
     expected: set[str] = set()
@@ -100,7 +100,9 @@ def test_failure_watchlist_covers_every_main_workflow() -> None:
         if path.name == WATCHER:
             continue
         data = _load(path.name)
-        if _runs_on_main(_on(data)):
+        on = _on(data)
+        tag_release = path.name == "release.yml" and (on.get("push") or {}).get("tags")
+        if _runs_on_main(on) or tag_release:
             expected.add(data["name"])
     assert watched == expected, (
         f"{WATCHER} watchlist drift: missing {sorted(expected - watched)}, "
