@@ -187,6 +187,7 @@ def test_release_smoke_uses_the_staged_candidate_lock() -> None:
     authoring = next(i for i, run in enumerate(commands) if "scripts/e2e_authoring.py" in run)
     assert lock < export < authoring
     assert "scripts/run_in_locked_image.py" in commands[export]
+    assert "--require-tools" in commands[export]
     assert "scripts/run_in_locked_image.py" in commands[authoring]
 
 

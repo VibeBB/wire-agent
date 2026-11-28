@@ -13,6 +13,7 @@ same).
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -25,14 +26,18 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples/sensor-harness/sensor-harness.contract.json"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-tools", action="store_true")
+    args = parser.parse_args(argv)
     failures: list[str] = []
     if shutil.which("drawio") is None or shutil.which("xvfb-run") is None:
+        status = "FAIL" if args.require_tools else "SKIP"
         print(
-            "SKIP: drawio-desktop/xvfb not installed; run inside the locked "
+            f"{status}: drawio-desktop/xvfb not installed; run inside the locked "
             "image via scripts/run_in_locked_image.py"
         )
-        return 0
+        return int(args.require_tools)
     with tempfile.TemporaryDirectory(prefix="wire-drawio-check-") as tmp:
         out = Path(tmp) / "out"
         result = subprocess.run(

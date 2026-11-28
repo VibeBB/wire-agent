@@ -119,7 +119,9 @@ jobs:
           IMAGE: ${{ needs.validate.outputs.image }}
         run: python3 -m scripts.validate_release_candidate --write-locks .
       - name: Smoke-test draw.io export on the verified candidate
-        run: python3 scripts/run_in_locked_image.py -- python3 scripts/check_drawio_export.py
+        run: >
+          python3 scripts/run_in_locked_image.py --
+          python3 scripts/check_drawio_export.py --require-tools
       - name: Author example harness
         run: |
           mkdir -p dist/samples
