@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from test_release_bump import REPO_ROOT, _git, make_release_repo  # pyright: ignore[reportPrivateUsage]
+from test_bump_version import REPO_ROOT, _make_repo  # pyright: ignore[reportPrivateUsage]
 
 PIN = "plugins/wire/skills/wire-workflow/tools-image.json"
 LOCK = "docker/image-digests.json"
@@ -16,12 +17,41 @@ PACKAGE = "ghcr.io/vibebb/wire-tools"
 TAG = "v1.2.3"
 
 
+def _git(repo: Path, *args: str) -> str:
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return proc.stdout.strip()
+
+
 @pytest.fixture
 def tagged(tmp_path: Path) -> tuple[Path, dict[str, str]]:
-    work, _, env, _ = make_release_repo(tmp_path)
+    work = _make_repo(tmp_path / "work", TAG[1:])
+    (work / "scripts").mkdir()
+    shutil.copy(REPO_ROOT / "scripts/bump_version.py", work / "scripts")
     shutil.copy(REPO_ROOT / "scripts/validate_release_candidate.py", work / "scripts")
+    _git(work, "init", "-b", "main")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-m", "initial")
+    source = _git(work, "rev-parse", "HEAD")
+    bare = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", str(bare))
+    _git(work, "remote", "add", "origin", str(bare))
     (work / "docker").mkdir()
-    entry = {"tag": f"{_git(work, 'rev-parse', 'HEAD')}-tools", "image": PACKAGE, "digest": DIGEST}
+    entry = {"tag": f"{source}-tools", "image": PACKAGE, "digest": DIGEST}
     (work / PIN).write_text(json.dumps(entry), encoding="utf-8")
     (work / LOCK).write_text(json.dumps({"wire_tools": entry}), encoding="utf-8")
     _git(work, "add", LOCK, PIN)
@@ -30,20 +60,57 @@ def tagged(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     _git(work, "-c", "tag.gpgSign=false", "tag", TAG)
     event = work / "event.json"
     event.write_text('{"deleted":false}', encoding="utf-8")
-    gh = Path(env["PATH"].split(":")[0]) / "gh"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
     gh.write_text(
         """#!/usr/bin/env bash
 set -eu
+attest="attestation verify oci://$IMAGE --repo VibeBB/wire-agent"
+attest+=" --signer-workflow VibeBB/wire-agent/.github/workflows/publish-wire-images.yml"
+attest+=" --signer-digest $STUB_SOURCE --source-digest $STUB_SOURCE"
+attest+=" --source-ref refs/heads/main --deny-self-hosted-runners"
 case "$*" in
   'api --paginate --slurp '*deployment-branch-policies*) printf '%s\n' "$POLICIES" ;;
   'api --paginate --slurp '*'/releases?'*) printf '%s\n' "$RELEASES" ;;
   'api '*'/environments/production') printf '%s\n' "$ENVIRONMENT" ;;
+  "$attest")
+    exit "${STUB_ATTEST_STATUS:-0}" ;;
   *) exit 1 ;;
 esac
 """,
         encoding="utf-8",
     )
+    gh.chmod(0o755)
+    docker = bin_dir / "docker"
+    docker.write_text(
+        """#!/usr/bin/env bash
+set -eu
+candidate="ghcr.io/vibebb/wire-tools:$STUB_SOURCE-tools"
+unattested="ghcr.io/vibebb/wire-tools:${STUB_UNATTESTED_SOURCE:-}-tools"
+if [[ "$*" == "buildx imagetools inspect $candidate --format {{.Manifest.Digest}}" ||
+      "$*" == "buildx imagetools inspect $unattested --format {{.Manifest.Digest}}" ]]; then
+  printf '%s\n' "$STUB_DIGEST"
+else
+  exit 1
+fi
+""",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key != "BASH_ENV" and not key.startswith("BASH_FUNC_gh")
+    }
     env.update(
+        PATH=f"{bin_dir}:{env['PATH']}",
+        GH_TOKEN="stub",
+        CANDIDATE_SOURCE=source,
+        IMAGE=f"{PACKAGE}@{DIGEST}",
+        STUB_SOURCE=source,
+        STUB_DIGEST=DIGEST,
+        GITHUB_REPOSITORY="VibeBB/wire-agent",
         GITHUB_REF_NAME=TAG,
         GITHUB_REF=f"refs/tags/{TAG}",
         GITHUB_SHA=_git(work, "rev-parse", "HEAD"),
@@ -85,6 +152,86 @@ def test_valid_unsigned_tag(tagged: tuple[Path, dict[str, str]], annotated: bool
     result = run(work, env, "--publish-check")
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"image={PACKAGE}@{DIGEST}" in Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8")
+
+
+def test_resolves_unchanged_ancestor_without_using_committed_pin(
+    tagged: tuple[Path, dict[str, str]],
+) -> None:
+    work, env = tagged
+    (work / PIN).write_text("{}", encoding="utf-8")
+    result = run(work, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"source={env['STUB_SOURCE']}" in Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8")
+
+
+def test_resolves_exact_candidate(tagged: tuple[Path, dict[str, str]]) -> None:
+    work, env = tagged
+    result = run(work, env | {"STUB_SOURCE": env["GITHUB_SHA"]})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"source={env['GITHUB_SHA']}" in Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8")
+
+
+def test_unattested_exact_image_falls_back_to_attested_intermediate_ancestor(
+    tagged: tuple[Path, dict[str, str]],
+) -> None:
+    work, env = tagged
+    intermediate = env["GITHUB_SHA"]
+    _git(work, "commit", "--allow-empty", "-m", "docs only")
+    _git(work, "push", "origin", "main")
+    move_tag(work, env)
+    result = run(
+        work, env | {"STUB_SOURCE": intermediate, "STUB_UNATTESTED_SOURCE": env["GITHUB_SHA"]}
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"Candidate {env['GITHUB_SHA']} could not be verified" in result.stderr
+    assert f"source={intermediate}" in Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8")
+
+
+def test_no_provenance_verified_candidate_fails_closed(
+    tagged: tuple[Path, dict[str, str]],
+) -> None:
+    work, env = tagged
+    result = run(work, env | {"STUB_ATTEST_STATUS": "1"})
+    assert result.returncode != 0
+    assert "no provenance-verified candidate found with unchanged image inputs" in result.stdout
+    assert not Path(env["GITHUB_OUTPUT"]).exists()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"STUB_DIGEST": "sha256:" + "b" * 64}, "digest changed"),
+        ({"STUB_ATTEST_STATUS": "1"}, "Cannot validate release candidate"),
+    ],
+)
+def test_publish_rejects_changed_or_unattested_digest(
+    tagged: tuple[Path, dict[str, str]], change: dict[str, str], message: str
+) -> None:
+    work, env = tagged
+    result = run(work, env | change, "--publish-check")
+    assert result.returncode != 0
+    assert message in result.stdout
+
+
+def test_staged_locks_keep_the_verified_candidate(
+    tagged: tuple[Path, dict[str, str]],
+) -> None:
+    work, env = tagged
+    stage = work / "staging"
+    result = subprocess.run(
+        ["python3", "-m", "scripts.validate_release_candidate", "--write-locks", str(stage)],
+        cwd=work,
+        env=env,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    plugin = json.loads((stage / PIN).read_text(encoding="utf-8"))
+    assert json.loads((stage / LOCK).read_text(encoding="utf-8")) == {"wire_tools": plugin}
+    assert plugin["image"] == PACKAGE
+    assert plugin["digest"] == DIGEST
+    assert plugin["tag"] == f"{env['STUB_SOURCE']}-tools"
 
 
 @pytest.mark.parametrize(
@@ -130,7 +277,6 @@ def test_remote_main_ancestry(tagged: tuple[Path, dict[str, str]]) -> None:
     ("path", "data", "message"),
     [
         ("src/changed.py", "# changed image input", "candidate image inputs differ"),
-        (PIN, "{}", "repository and plugin image pins must agree"),
         ("uv.lock", 'name = "wire-agent"\nversion = "1.2.4"\n', "release version files"),
     ],
 )
@@ -145,7 +291,7 @@ def test_changed_release_inputs(
     _git(work, "commit", "-m", "modify a release input")
     _git(work, "push", "origin", "main")
     move_tag(work, env)
-    result = run(work, env)
+    result = run(work, env, "--publish-check")
     assert result.returncode != 0
     assert message in result.stdout
 
