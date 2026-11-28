@@ -101,7 +101,8 @@ def test_failure_watchlist_covers_main_workflows_and_tag_releases() -> None:
             continue
         data = _load(path.name)
         on = _on(data)
-        tag_release = path.name == "release.yml" and (on.get("push") or {}).get("tags")
+        push: dict[Any, Any] = on.get("push") or {}
+        tag_release = path.name == "release.yml" and bool(push.get("tags"))
         if _runs_on_main(on) or tag_release:
             expected.add(data["name"])
     assert watched == expected, (
