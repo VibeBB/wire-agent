@@ -1,7 +1,8 @@
 """Bump the wire plugin version across every version-bearing file.
 
-Updates plugins/wire/.plugin/plugin.json, pyproject.toml, both SKILL.md
-frontmatter lines and the wire-agent package entry in uv.lock. Fails closed
+Updates plugins/wire/.plugin/plugin.json, pyproject.toml, the package
+version, SKILL.md frontmatter lines and the wire-agent package entry in
+uv.lock. Fails closed
 if the four source files disagree on the current version.
 """
 
@@ -17,6 +18,7 @@ SEMVER_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 VERSION_FILES = [
     "plugins/wire/.plugin/plugin.json",
     "pyproject.toml",
+    "src/wire/__init__.py",
     "plugins/wire/skills/wire-connectivity/SKILL.md",
     "plugins/wire/skills/wire-contract/SKILL.md",
     "plugins/wire/skills/wire-gates/SKILL.md",
@@ -26,6 +28,7 @@ VERSION_FILES = [
 _PATTERNS = {
     "plugins/wire/.plugin/plugin.json": re.compile(r'"version":\s*"([^"]+)"'),
     "pyproject.toml": re.compile(r'(?m)^version = "([^"]+)"'),
+    "src/wire/__init__.py": re.compile(r'(?m)^__version__ = "([^"]+)"'),
     "plugins/wire/skills/wire-connectivity/SKILL.md": re.compile(r"(?m)^version: (.+)$"),
     "plugins/wire/skills/wire-contract/SKILL.md": re.compile(r"(?m)^version: (.+)$"),
     "plugins/wire/skills/wire-gates/SKILL.md": re.compile(r"(?m)^version: (.+)$"),
