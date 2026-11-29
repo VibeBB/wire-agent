@@ -60,7 +60,7 @@ via `uv export --no-dev --no-group sdk-check`.
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 (+3.15 canary leg) | pyproject `requires-python` |
 | zizmor | `1.33.1` (sha256-verified wheel) | `workflow-lint.yml` |
 | actionlint | `v1.7.12` (sha256-verified tarball) | `workflow-lint.yml` |
-| trivy | `v0.76.0` (`version:` input) | `container-audit.yml`, `publish-wire-images.yml` |
+| trivy | `v0.76.2` (`version:` input) | `container-audit.yml`, `publish-wire-images.yml` |
 
 ## GitHub Actions pins
 
@@ -73,6 +73,7 @@ All `uses:` entries are pinned to a 40-char SHA with a `# vX.Y.Z` comment:
 | actions/upload-artifact | v7.0.2 |
 | github/codeql-action/upload-sarif | v4.39.5 |
 | anchore/sbom-action | v0.24.4 |
+| aquasecurity/setup-trivy | v0.3.1 |
 
 ## Docker image pins
 

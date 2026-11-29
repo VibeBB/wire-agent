@@ -197,7 +197,6 @@ jobs:
               # share the DB with other legs and corrupt db/metadata.json
               # on concurrent writes.
               cache-dir: ${{ runner.temp }}/trivy-tools-json
-              version: v0.76.2
               scanners: vuln,secret,misconfig,license
               ignore-unfixed: false
               exit-code: '0'
@@ -227,6 +226,7 @@ jobs:
         with:
           # The job pre-warms this cache; restoring the date-keyed cache over it fails.
           cache: false
+          skip-setup-trivy: true
           scan-type: image
           # Scan the immutable sha tag — the manifest the SBOM and
           # provenance attestations bind to on a real run (the local
@@ -239,7 +239,6 @@ jobs:
           # cwd, which races the same way. TRIVY_CACHE_DIR env does NOT
           # override the action's cache-dir input.
           cache-dir: ${{ runner.temp }}/trivy-cache
-          version: v0.76.2
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -247,7 +246,6 @@ jobs:
           format: sarif
           output: trivy-image.sarif
           limit-severities-for-sarif: true
-          skip-setup-trivy: true
           skip-dirs: "**/boto3/data,**/googleapiclient/discovery_cache"
       - name: Summarize tools Trivy gate findings
         # The JSON scan ran before the gate, so the fixable HIGH/CRITICAL
