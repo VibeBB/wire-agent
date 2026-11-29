@@ -81,6 +81,12 @@ Sister plugins: [UX-creator](https://github.com/VibeBB/UX-creator-agent) ·
 4. Answer the questions. When every check passes, the files appear in
    `out/<name>/` in your project folder.
 
+For a fixed version built by the tag workflow, use that version’s plugin
+ZIP from [GitHub Releases](https://github.com/VibeBB/wire-agent/releases).
+The ZIP pins the tools image verified by the release workflow. Installing
+from the repository instead uses its checked-in development pin. See the
+[release guide](docs/operations.md#releases).
+
 ### Limits and safety
 
 - Cable routes are described, not computed in 3D. The tool checks that a
@@ -170,6 +176,13 @@ wire-agent は、同じプロジェクトフォルダ内のファイルを通じ
    ケーブル。蓋は約 500 回開閉します。」
 4. 質問に答えます。すべての検査に合格すると、プロジェクトフォルダの
    `out/<name>/` にファイルが出力されます。
+
+タグ起動のワークフローで配布した版を固定して使う場合は、
+[GitHub Releases](https://github.com/VibeBB/wire-agent/releases) から
+対象版のプラグイン ZIP を取得します。ZIP には配布時に検証した
+ツールイメージの digest が含まれます。リポジトリからのインストール
+は、リポジトリ内の開発用の固定値を使います。詳しくは
+[リリース手順](docs/operations.md#releases)を参照してください。
 
 ### 制限と安全
 
