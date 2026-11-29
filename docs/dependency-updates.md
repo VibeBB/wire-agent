@@ -35,12 +35,12 @@ Full changelog review:
 
 | Package | Pin | Source | Decision |
 | --- | --- | --- | --- |
-| openhands-sdk | `==1.55.1` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
-| openhands-tools | `==1.55.1` | PyPI | Exact pin — matches SDK. |
+| openhands-sdk | `==1.64.1` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
+| openhands-tools | `==1.64.1` | PyPI | Exact pin — matches SDK. |
 
 The `sdk-check` group is installed by default (`tool.uv default-groups`) so
 pyright strict can type `check_plugin_load.py`; the Docker image excludes it
-via `uv export --no-dev`.
+via `uv export --no-dev --no-group sdk-check`.
 
 ## Dev dependencies (dev group)
 
@@ -56,9 +56,9 @@ via `uv export --no-dev`.
 
 | Tool | Pin | Where |
 | --- | --- | --- |
-| uv | `==0.13.1` | `[tool.uv] required-version` |
+| uv | `==0.13.10` | `[tool.uv] required-version` |
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 (+3.15 canary leg) | pyproject `requires-python` |
-| zizmor | `1.31.1` (sha256-verified wheel) | `workflow-lint.yml` |
+| zizmor | `1.33.1` (sha256-verified wheel) | `workflow-lint.yml` |
 | actionlint | `v1.7.12` (sha256-verified tarball) | `workflow-lint.yml` |
 | trivy | `v0.76.0` (`version:` input) | `container-audit.yml`, `publish-wire-images.yml` |
 
@@ -69,17 +69,17 @@ All `uses:` entries are pinned to a 40-char SHA with a `# vX.Y.Z` comment:
 | Action | Pinned version |
 | --- | --- |
 | actions/checkout | v7.0.1 |
-| astral-sh/setup-uv | v10.2.0 |
+| astral-sh/setup-uv | v10.4.0 |
 | actions/upload-artifact | v7.0.2 |
-| github/codeql-action/upload-sarif | v4.38.2 |
-| anchore/sbom-action | v0.24.3 |
+| github/codeql-action/upload-sarif | v4.39.5 |
+| anchore/sbom-action | v0.24.4 |
 
 ## Docker image pins
 
 | Item | Pin | Where |
 | --- | --- | --- |
 | debian base image | `13-slim` | `docker/wire-tools.Dockerfile` `FROM` |
-| uv | `0.13.0` | `docker/wire-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
+| uv | `0.13.10` | `docker/wire-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
 | Python in image | `3.14` | `uv python install` inside the Dockerfile |
 
 ## Workflow git clone pins

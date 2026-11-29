@@ -75,7 +75,7 @@ COPY examples /opt/wire/examples
 
 WORKDIR /opt/wire
 
-RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt \
+RUN uv export --frozen --no-dev --no-group sdk-check --no-emit-project --format requirements-txt \
         --output-file /tmp/wire-requirements.txt \
     && uv pip install --python /opt/wire/.venv/bin/python \
         --requirement /tmp/wire-requirements.txt \
