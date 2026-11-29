@@ -143,6 +143,15 @@ def test_inconsistent_rejected(tmp_path: Path) -> None:
     assert "9.9.9" in proc.stderr
 
 
+def test_inconsistent_runtime_version_rejected(tmp_path: Path) -> None:
+    root = _make_repo(tmp_path)
+    (root / "src/wire/__init__.py").write_text('__version__ = "9.9.9"\n', encoding="utf-8")
+    proc = _run("--bump", "patch", "--root", str(root))
+    assert proc.returncode == 1
+    assert "mismatch" in proc.stderr
+    assert "src/wire/__init__.py=9.9.9" in proc.stderr
+
+
 def test_dry_run_leaves_files(tmp_path: Path) -> None:
     root = _make_repo(tmp_path)
     proc = _run("--bump", "minor", "--dry-run", "--root", str(root))
