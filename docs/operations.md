@@ -440,3 +440,9 @@ When sweeping dependencies to latest releases:
   and returns an `Input validation error` `CallToolResult` on failure.
   The checker covers it as a direct PyPI dependency; no checker change
   needed.
+
+- 2026-11-29: Dependency sweep. sdk/tools `==1.63.1` -> `==1.64.1`, uv `==0.13.9`
+  -> `==0.13.10`, zizmor `1.32.0` -> `1.33.1`, codeql-action v4.39.5,
+  anchore/sbom-action v0.24.4 where used. Repo-specific updates: packaging 26.3 -> 26.4.
+  Full changelog review:
+  [SDK v1.64.1 feature evaluation](research/sdk-v1.64.1-feature-evaluation.md).
