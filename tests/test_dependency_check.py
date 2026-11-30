@@ -4,6 +4,7 @@ import json
 import subprocess
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 import scripts.check_dependency_updates as check_dependency_updates_module
@@ -40,7 +41,7 @@ def test_project_dependencies_parsed():
     assert "pytest" in deps
 
 
-def exact_dependency_version(data: dict[str, object], name: str) -> str:
+def exact_dependency_version(data: Any, name: str) -> str:
     project = data.get("project", {})
     requirements = list(project.get("dependencies", []))
     for group in data.get("dependency-groups", {}).values():
