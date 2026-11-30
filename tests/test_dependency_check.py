@@ -40,12 +40,26 @@ def test_project_dependencies_parsed():
     assert "pytest" in deps
 
 
+def exact_dependency_version(data: dict[str, object], name: str) -> str:
+    project = data.get("project", {})
+    requirements = list(project.get("dependencies", []))
+    for group in data.get("dependency-groups", {}).values():
+        requirements.extend(group)
+    for requirement in requirements:
+        requirement_name, separator, version = requirement.partition("==")
+        if separator and requirement_name.strip() == name:
+            return version.split(";", 1)[0].strip().rstrip('",')
+    raise AssertionError(f"{name} is not exactly pinned")
+
+
 def test_lock_versions_cover_direct_deps():
     versions = lock_versions(ROOT)
     deps = dependency_names(project_data(ROOT))
     missing = [name for name in deps if name not in versions]
     assert missing == []
-    assert versions["openhands-sdk"] == "1.65.0"
+    assert versions["openhands-sdk"] == exact_dependency_version(
+        project_data(ROOT), "openhands-sdk"
+    )
 
 
 def test_uv_pin_parsed():
