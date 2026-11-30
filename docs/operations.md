@@ -446,3 +446,8 @@ When sweeping dependencies to latest releases:
   anchore/sbom-action v0.24.4 where used. Repo-specific updates: packaging 26.3 -> 26.4.
   Full changelog review:
   [SDK v1.64.1 feature evaluation](research/sdk-v1.64.1-feature-evaluation.md).
+
+- 2026-11-30: Dependency sweep. sdk/tools `==1.64.1` -> `==1.65.0`;
+  Python lockfiles regenerated with current compatible transitive versions.
+  Full changelog review:
+  [SDK v1.65.0 feature evaluation](research/sdk-v1.65.0-feature-evaluation.md).
