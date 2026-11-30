@@ -1,7 +1,7 @@
 ---
 name: wire-connectivity
 description: Import connectivity and envelope contracts from sibling agents into a harness contract.
-version: 1.2.0
+version: 1.2.1
 license: BSD-3-Clause
 triggers:
   - import connectivity
