@@ -4,6 +4,13 @@ This document records the pinned versions in use, where they come from, and
 the adoption decision for each. Update it in the same change that touches
 `pyproject.toml`, a workflow pin, or a new external source.
 
+## 2026-11-30 update (sdk 1.65.0)
+
+sdk/tools `==1.64.1` -> `==1.65.0`. Python lockfiles were regenerated
+with current compatible transitive versions. No GitHub Actions, uv, zizmor,
+or workflow pins moved in this round. Full changelog review:
+[SDK v1.65.0 feature evaluation](research/sdk-v1.65.0-feature-evaluation.md).
+
 ## 2026-11-29 update (sdk 1.64.1, uv 0.13.10, zizmor 1.33.1, codeql v4.39.5)
 
 sdk/tools `==1.63.1` -> `==1.64.1`, uv `==0.13.9` -> `==0.13.10`,
@@ -35,8 +42,8 @@ Full changelog review:
 
 | Package | Pin | Source | Decision |
 | --- | --- | --- | --- |
-| openhands-sdk | `==1.64.1` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
-| openhands-tools | `==1.64.1` | PyPI | Exact pin — matches SDK. |
+| openhands-sdk | `==1.65.0` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
+| openhands-tools | `==1.65.0` | PyPI | Exact pin — matches SDK. |
 
 The `sdk-check` group is installed by default (`tool.uv default-groups`) so
 pyright strict can type `check_plugin_load.py`; the Docker image excludes it

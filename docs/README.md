@@ -48,6 +48,7 @@ for engineers and agents.
 - [SDK v1.63.1 feature evaluation](research/sdk-v1.63.1-feature-evaluation.md) —
 - [SDK v1.64.1 feature evaluation](research/sdk-v1.64.1-feature-evaluation.md) — OpenHands SDK/tools adoption decisions
   SDK and tools adoption decisions
+- [SDK v1.65.0 feature evaluation](research/sdk-v1.65.0-feature-evaluation.md) — OpenHands SDK/tools adoption decisions
 - [GitHub Actions 2026-10-08 feature evaluation](research/gh-actions-2026-10-08-feature-evaluation.md) —
   harden-runner, upload-artifact, and download-artifact update decisions
 
