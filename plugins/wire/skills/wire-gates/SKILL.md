@@ -1,7 +1,7 @@
 ---
 name: wire-gates
 description: Drive the deterministic harness gates to pass by repairing the contract.
-version: 1.2.1
+version: 1.2.2
 license: BSD-3-Clause
 triggers:
   - wire gates
