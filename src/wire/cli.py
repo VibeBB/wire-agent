@@ -94,7 +94,7 @@ def _apply_baseline(
     return result
 
 
-def cmd_author(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_author(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     out_dir = Path(args.out)
     try:
         contract = _load(args.contract)
@@ -110,7 +110,7 @@ def cmd_author(args: argparse.Namespace) -> dict[str, Any]:
         )
     except (KeyError, RuntimeError) as exc:
         return {"verdict": "fail", "stage": "export", "detail": str(exc)}
-    gate_report = run_gates(contract, out_dir, Path(args.contract).parent)
+    gate_report = run_gates(contract, out_dir, root or Path(args.contract).parent, root=root)
     report_path = write_report(contract, gate_report, out_dir)
     result = gate_report.to_dict(contract)
     result["report_path"] = str(report_path)
@@ -170,18 +170,21 @@ def cmd_drawio_lint(args: argparse.Namespace) -> dict[str, Any]:
     return report.model_dump(mode="json")
 
 
-def cmd_gates(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_gates(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     try:
         contract = _load(args.contract)
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     gate_report = run_gates(
-        contract, Path(args.out) if args.out else None, Path(args.contract).parent
+        contract,
+        Path(args.out) if args.out else None,
+        root or Path(args.contract).parent,
+        root=root,
     )
     return gate_report.to_dict(contract)
 
 
-def cmd_sim_request(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_sim_request(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Write the PDN sim brief and request for simulation-agent."""
     from .sim_pdn import write_sim_request
     from .workspace import workspace_root
@@ -193,27 +196,29 @@ def cmd_sim_request(args: argparse.Namespace) -> dict[str, Any]:
     if contract.simulation is None:
         return {"verdict": "fail", "detail": "harness contract has no simulation section"}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
-    root = workspace_root()
+    root = root or workspace_root()
     resolved = out_dir.resolve()
     return write_sim_request(
         contract, out_dir, root=root if resolved == root or root in resolved.parents else None
     )
 
 
-def cmd_sim_check(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_sim_check(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Check simulation-agent's hash-bound PDN response for the contract."""
     from .sim_pdn import pdn_check, resolve_response
-    from .workspace import workspace_root
+    from .workspace import workspace_path, workspace_root
 
     try:
         contract = _load(args.contract)
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     response = resolve_response(contract, Path(args.contract).parent)
-    return pdn_check(contract, response, workspace_root())
+    if root is not None and response is not None:
+        response = workspace_path(response, root)
+    return pdn_check(contract, response, root or workspace_root())
 
 
-def _with_envelope(result: dict[str, Any], contract_path: str) -> dict[str, Any]:
+def _with_envelope(result: dict[str, Any], contract_path: str, root: Path | None) -> dict[str, Any]:
     """Write the envelope v3 provenance sidecar beside an exported sister artifact."""
     from ._envelope import write_envelope
     from .workspace import workspace_root
@@ -222,13 +227,13 @@ def _with_envelope(result: dict[str, Any], contract_path: str) -> dict[str, Any]
     if not isinstance(path, str):
         return result
     try:
-        body = write_envelope(Path(path), "wire", [Path(contract_path)], workspace_root())
+        body = write_envelope(Path(path), "wire", [Path(contract_path)], root or workspace_root())
     except (OSError, ValueError) as exc:
         return {**result, "verdict": "fail", "detail": f"provenance refused: {exc}"}
     return {**result, "decision_refs": body["decision_refs"]}
 
 
-def cmd_formboard(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_formboard(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Write ``<contract_id>.wire-formboard.json`` for production-engineering."""
     from .formboard import write_formboard
 
@@ -237,10 +242,10 @@ def cmd_formboard(args: argparse.Namespace) -> dict[str, Any]:
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
-    return _with_envelope(write_formboard(contract, out_dir), args.contract)
+    return _with_envelope(write_formboard(contract, out_dir), args.contract, root)
 
 
-def cmd_crimp(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_crimp(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Write ``<contract_id>.wire-crimp.json`` for production-engineering."""
     from .crimp import write_crimp_table
 
@@ -249,10 +254,10 @@ def cmd_crimp(args: argparse.Namespace) -> dict[str, Any]:
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
-    return _with_envelope(write_crimp_table(contract, out_dir), args.contract)
+    return _with_envelope(write_crimp_table(contract, out_dir), args.contract, root)
 
 
-def cmd_continuity(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_continuity(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Write ``<contract_id>.wire-continuity.json`` for production-engineering."""
     from .continuity import write_continuity_table
 
@@ -261,7 +266,7 @@ def cmd_continuity(args: argparse.Namespace) -> dict[str, Any]:
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
-    return _with_envelope(write_continuity_table(contract, out_dir), args.contract)
+    return _with_envelope(write_continuity_table(contract, out_dir), args.contract, root)
 
 
 def cmd_review_record(args: argparse.Namespace) -> dict[str, Any]:
@@ -380,7 +385,7 @@ def cmd_ux(args: argparse.Namespace) -> dict[str, Any]:
         return {"verdict": "fail", "stage": "ux-respond", "detail": str(exc)}
 
 
-def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_import(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     try:
         contract = _load(args.contract)
     except Exception as exc:
@@ -389,12 +394,16 @@ def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
     try:
         if args.kind == "circuit-json":
             merged = import_connectivity(
-                contract, load_connectivity_source(source_path), source_path
+                contract, load_connectivity_source(source_path), source_path, root=root
             )
         elif args.kind == "csv":
-            merged = import_connectivity(contract, load_connectivity_csv(source_path), source_path)
+            merged = import_connectivity(
+                contract, load_connectivity_csv(source_path), source_path, root=root
+            )
         elif args.kind == "mech-envelope":
-            merged = import_envelope(contract, load_envelope_source(source_path), source_path)
+            merged = import_envelope(
+                contract, load_envelope_source(source_path), source_path, root=root
+            )
         else:
             return {"verdict": "fail", "stage": "import", "detail": f"unknown kind {args.kind}"}
     except Exception as exc:
@@ -406,11 +415,11 @@ def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
         "design": merged.name,
         "imported_sources": [s.id for s in merged.imported_sources],
         "out": str(out),
-        "impressions": _record_import_read(source_path, args.kind),
+        "impressions": _record_import_read(source_path, args.kind, root),
     }
 
 
-def _record_import_read(source_path: Path, kind: str) -> dict[str, Any]:
+def _record_import_read(source_path: Path, kind: str, root: Path | None = None) -> dict[str, Any]:
     """Log the sister impressions that came with an import (VRP v2 read receipt).
 
     Unresolvable refs are reported as unknown; they never fail the import,
@@ -425,7 +434,7 @@ def _record_import_read(source_path: Path, kind: str) -> dict[str, Any]:
     if producer is None:
         return {"verdict": "unknown", "detail": f"{kind} sources carry no producer impressions"}
     try:
-        logged = record_read({"artifact": str(source_path.resolve()), "producer": producer})
+        logged = record_read({"artifact": str(source_path.resolve()), "producer": producer}, root)
     except (OSError, ValueError, ValidationError) as exc:
         return {"verdict": "unknown", "detail": str(exc)}
     record = logged["record"]

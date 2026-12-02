@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -46,7 +46,13 @@ from .records import (
 )
 from .route_plan import ROUTE_PLAN_PNG
 from .standards import CONNECTOR_FAMILIES, WIRE_SPECS
-from .workspace import workspace_path, workspace_root
+from .workspace import (
+    reject_symlinks,
+    selected_workspace,
+    workspace_path,
+    workspace_root,
+    workspace_schema,
+)
 
 _SCHEMAS: dict[str, dict[str, Any]] = {
     "wire_record_decision": DecisionInput.model_json_schema(),
@@ -237,8 +243,8 @@ def _text(payload: Any) -> list[types.ContentBlock]:
     ]
 
 
-def _path_arg(value: str | None) -> str | None:
-    return str(workspace_path(value)) if value is not None else None
+def _path_arg(value: str | None, root: Path | None) -> str | None:
+    return str(workspace_path(value, root)) if value is not None else None
 
 
 _IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
@@ -267,7 +273,7 @@ def tool_specs() -> list[types.Tool]:
         types.Tool(
             name=name,
             description=_DESCRIPTIONS[name],
-            input_schema=schema,
+            input_schema=workspace_schema(schema) if name in _SCOPED_TOOLS else schema,
             annotations=_ANNOTATIONS[name],
         )
         for name, schema in _SCHEMAS.items()
@@ -435,8 +441,76 @@ _ANNOTATIONS: dict[str, types.ToolAnnotations] = {
     "wire_continuity_export": _anno("Continuity table export", write=True),
     "wire_import": _anno("Import connectivity source", write=True),
     "wire_drawio": _anno("Drawio export", write=True),
-    "wire_drawio_lint": _anno("Drawio lint", write=False),
+    "wire_drawio_lint": _anno("Drawio lint", write=True),
 }
+
+
+_WORKSPACE_HANDLERS: dict[str, Callable[[dict[str, Any], Path], dict[str, Any]]] = {
+    "wire_record_decision": record_decision,
+    "wire_record_impression": record_impression,
+    "wire_record_vision_review": record_vision_review,
+    "wire_record_reconcile": record_reconcile,
+    "wire_record_insight": record_insight,
+    "wire_record_song_receipt": record_song_receipt,
+    "wire_record_read": record_read,
+    "wire_records_status": lambda _payload, root: records_summary(root),
+    "wire_records_digest": lambda _payload, root: records_digest(root),
+    "wire_records_search": records_search,
+    "wire_ux_inbox": lambda _payload, root: inbox(root),
+    "wire_ux_respond": respond,
+}
+
+_SCOPED_TOOLS = (
+    set(_WORKSPACE_HANDLERS)
+    | {name for name, annotation in _ANNOTATIONS.items() if annotation.destructive_hint}
+    | {"wire_gates", "wire_sim_pdn_check"}
+)
+
+_DRAWIO_VALUE_OPTIONS = {
+    "-l",
+    "--layers",
+    "-s",
+    "--scale",
+    "--width",
+    "--height",
+    "-p",
+    "--page-index",
+    "-g",
+    "--page-range",
+    "--size",
+    "--theme",
+    "--layout",
+    "-q",
+    "--quality",
+    "-b",
+    "--border",
+    "--timeout",
+}
+_DRAWIO_SWITCHES = {
+    "--crop",
+    "-u",
+    "--uncompressed",
+    "-t",
+    "--transparent",
+    "-a",
+    "--all-pages",
+    "-e",
+    "--embed-diagram",
+    "--embed-svg-metadata",
+}
+
+
+def _drawio_options(options: list[str]) -> list[str]:
+    tokens = iter(options)
+    for flag in tokens:
+        if flag in _DRAWIO_SWITCHES:
+            continue
+        if flag in _DRAWIO_VALUE_OPTIONS:
+            value = next(tokens, "")
+            if value and not value.startswith("-"):
+                continue
+        raise ValueError(f"unsupported wire_drawio option: {flag}")
+    return options
 
 
 async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.ContentBlock]:
@@ -455,30 +529,12 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
 
     if name == "wire_doctor":
         return _text(run_doctor())
-    if name == "wire_record_decision":
-        return _text(record_decision(arguments))
-    if name == "wire_record_impression":
-        return _text(record_impression(arguments))
-    if name == "wire_record_vision_review":
-        return _text(record_vision_review(arguments))
-    if name == "wire_record_reconcile":
-        return _text(record_reconcile(arguments))
-    if name == "wire_record_insight":
-        return _text(record_insight(arguments))
-    if name == "wire_record_song_receipt":
-        return _text(record_song_receipt(arguments))
-    if name == "wire_record_read":
-        return _text(record_read(arguments))
-    if name == "wire_records_status":
-        return _text(records_summary())
-    if name == "wire_records_digest":
-        return _text(records_digest())
-    if name == "wire_records_search":
-        return _text(records_search(arguments))
-    if name == "wire_ux_inbox":
-        return _text(inbox())
-    if name == "wire_ux_respond":
-        return _text(respond(arguments))
+    root = selected_workspace(arguments.get("workspace")) if name in _SCOPED_TOOLS else None
+    if name in _WORKSPACE_HANDLERS:
+        assert root is not None
+        scoped = dict(arguments)
+        scoped.pop("workspace", None)
+        return _text(_WORKSPACE_HANDLERS[name](scoped, root))
     if name == "wire_view_image":
         image_path = workspace_path(arguments["image_path"])
         image = image_content(image_path)
@@ -502,16 +558,19 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
             )
         )
     if name == "wire_author":
-        contract_path = str(workspace_path(arguments["contract_path"]))
-        out_dir = str(workspace_path(arguments["out_dir"]))
+        contract_path = str(workspace_path(arguments["contract_path"], root))
+        output = workspace_path(arguments["out_dir"], root)
+        reject_symlinks(output)
+        out_dir = str(output)
         result = cmd_author(
             _ns(
                 contract=contract_path,
                 out=out_dir,
                 png=arguments.get("png", True),
                 drawio=",".join(arguments.get("drawio", [])),
-                baseline=_path_arg(arguments.get("baseline_path")),
-            )
+                baseline=_path_arg(arguments.get("baseline_path"), root),
+            ),
+            root=root,
         )
         images: list[types.ContentBlock] = []
         shown: list[str] = []
@@ -526,56 +585,75 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
         return _text(
             cmd_gates(
                 _ns(
-                    contract=str(workspace_path(arguments["contract_path"])),
-                    out=_path_arg(arguments.get("out_dir")),
-                )
+                    contract=str(workspace_path(arguments["contract_path"], root)),
+                    out=_path_arg(arguments.get("out_dir"), root),
+                ),
+                root=root,
             )
         )
     if name == "wire_sim_pdn_request":
-        contract_file = workspace_path(arguments["contract_path"])
-        out_dir = _path_arg(arguments.get("out_dir")) or str(Path(contract_file).parent)
-        return _text(cmd_sim_request(_ns(contract=str(contract_file), out=out_dir)))
+        contract_file = workspace_path(arguments["contract_path"], root)
+        out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
+        reject_symlinks(Path(out_dir))
+        return _text(cmd_sim_request(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_formboard_export":
-        contract_file = workspace_path(arguments["contract_path"])
-        out_dir = _path_arg(arguments.get("out_dir")) or str(Path(contract_file).parent)
-        return _text(cmd_formboard(_ns(contract=str(contract_file), out=out_dir)))
+        contract_file = workspace_path(arguments["contract_path"], root)
+        out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
+        reject_symlinks(Path(out_dir))
+        return _text(cmd_formboard(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_crimp_export":
-        contract_file = workspace_path(arguments["contract_path"])
-        out_dir = _path_arg(arguments.get("out_dir")) or str(Path(contract_file).parent)
-        return _text(cmd_crimp(_ns(contract=str(contract_file), out=out_dir)))
+        contract_file = workspace_path(arguments["contract_path"], root)
+        out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
+        reject_symlinks(Path(out_dir))
+        return _text(cmd_crimp(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_continuity_export":
-        contract_file = workspace_path(arguments["contract_path"])
-        out_dir = _path_arg(arguments.get("out_dir")) or str(Path(contract_file).parent)
-        return _text(cmd_continuity(_ns(contract=str(contract_file), out=out_dir)))
+        contract_file = workspace_path(arguments["contract_path"], root)
+        out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
+        reject_symlinks(Path(out_dir))
+        return _text(cmd_continuity(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_sim_pdn_check":
-        return _text(cmd_sim_check(_ns(contract=str(workspace_path(arguments["contract_path"])))))
+        return _text(
+            cmd_sim_check(
+                _ns(contract=str(workspace_path(arguments["contract_path"], root))), root=root
+            )
+        )
     if name == "wire_import":
-        contract_path = Path(workspace_path(arguments["contract_path"]))
+        contract_path = Path(workspace_path(arguments["contract_path"], root))
         if arguments.get("out_path"):
-            out_path = workspace_path(arguments["out_path"])
+            out_path = workspace_path(arguments["out_path"], root)
         else:
             stem = contract_path.stem.removesuffix(".contract")
-            out_path = contract_path.with_name(f"{stem}.merged.contract.json")
+            out_path = workspace_path(contract_path.with_name(f"{stem}.merged.contract.json"), root)
         result = cmd_import(
             _ns(
                 contract=str(contract_path),
-                source=str(workspace_path(arguments["source_path"])),
+                source=str(workspace_path(arguments["source_path"], root)),
                 kind=arguments["kind"],
                 out=str(out_path),
-            )
+            ),
+            root=root,
         )
         if result.get("verdict") == "pass":
             result["merged_contract"] = json.loads(out_path.read_text(encoding="utf-8"))
             result["out_path"] = str(out_path)
         return _text(result)
     if name == "wire_drawio":
+        input_path = workspace_path(arguments["input_path"], root)
+        fmt = arguments.get("format")
+        if fmt is not None and (not isinstance(fmt, str) or not fmt.isalnum()):
+            raise ValueError("format must be a file extension")
+        output_path = workspace_path(
+            arguments.get("output_path") or input_path.with_suffix(f".{fmt or 'pdf'}"),
+            root,
+        )
+        reject_symlinks(output_path)
         result = cmd_drawio(
             _ns(
-                input=str(workspace_path(arguments["input_path"])),
-                out=_path_arg(arguments.get("output_path")),
-                format=arguments.get("format"),
-                options=arguments.get("options", []),
-                baseline=_path_arg(arguments.get("baseline_path")),
+                input=str(input_path),
+                out=str(output_path),
+                format=fmt,
+                options=_drawio_options(arguments.get("options", [])),
+                baseline=_path_arg(arguments.get("baseline_path"), root),
             )
         )
         drawio_content: list[types.ContentBlock] = list(_text(result))
@@ -589,8 +667,10 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
         from .drawio_lint import lint_file
 
         report = lint_file(
-            workspace_path(arguments["diagram_path"]),
-            workspace_path(arguments["output_path"]) if arguments.get("output_path") else None,
+            workspace_path(arguments["diagram_path"], root),
+            workspace_path(arguments["output_path"], root)
+            if arguments.get("output_path")
+            else None,
         )
         return _text(report.model_dump(mode="json"))
     raise ValueError(f"unknown tool {name}")

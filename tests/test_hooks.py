@@ -43,7 +43,10 @@ def _run_hook(
     )
 
 
-def test_protect_denies_file_editor_writes_to_generated_artifacts() -> None:
+def test_protect_denies_file_editor_writes_to_generated_artifacts(tmp_path: Path) -> None:
+    output = tmp_path / "out/demo"
+    output.mkdir(parents=True)
+    (output / "wire-list.csv").touch()
     for payload in (
         {
             "tool_name": "file_editor",
@@ -72,7 +75,7 @@ def test_protect_denies_file_editor_writes_to_generated_artifacts() -> None:
             "tool_input": {"patch": "+++ b/out/demo/cut-table.csv"},
         },
     ):
-        result = _run_hook(PROTECT_SCRIPT, payload)
+        result = _run_hook(PROTECT_SCRIPT, {**payload, "working_dir": str(tmp_path)})
         assert result.returncode == 2, payload
         assert "generated artifacts" in result.stderr
 
@@ -113,7 +116,10 @@ def test_protect_allows_views_and_non_artifact_writes() -> None:
         assert _run_hook(PROTECT_SCRIPT, payload).returncode == 0, payload
 
 
-def test_protect_denies_terminal_writes_to_generated_artifacts() -> None:
+def test_protect_denies_terminal_writes_to_generated_artifacts(tmp_path: Path) -> None:
+    (tmp_path / "wire-list.csv").touch()
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/wire-list.csv").touch()
     for command in (
         "echo x > out/wire-list.csv",
         "echo x >> bom.json",
@@ -129,7 +135,9 @@ def test_protect_denies_terminal_writes_to_generated_artifacts() -> None:
         "cmd 2> design-report.md",
     ):
         payload = {"tool_name": "terminal", "tool_input": {"command": command}}
-        assert _run_hook(PROTECT_SCRIPT, payload).returncode == 2, command
+        assert (
+            _run_hook(PROTECT_SCRIPT, {**payload, "working_dir": str(tmp_path)}).returncode == 2
+        ), command
 
 
 def test_protect_allows_terminal_reads_and_content_mentions() -> None:
@@ -642,9 +650,16 @@ def test_provenance_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert module.events_path(payload, env, rel) == absolute
 
 
-def test_protect_denies_route_plan_and_liaison_response_writes() -> None:
+def test_protect_denies_route_plan_and_liaison_response_writes(tmp_path: Path) -> None:
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    (liaison / "lid-fit.ux-request.json").write_text('{"target_agent": "wire"}', encoding="utf-8")
     for path in ("out/demo/route-plan.png", "liaison/lid-fit.ux-response.json"):
-        payload = {"tool_name": "file_editor", "tool_input": {"command": "create", "path": path}}
+        payload = {
+            "working_dir": str(tmp_path),
+            "tool_name": "file_editor",
+            "tool_input": {"command": "create", "path": path},
+        }
         assert _run_hook(PROTECT_SCRIPT, payload).returncode == 2, path
     allowed = {
         "tool_name": "file_editor",
@@ -667,3 +682,25 @@ def test_record_image_observation_logs_author_and_view_image(
     }
     assert _run_hook(OBSERVE_SCRIPT, payload).returncode == 0
     assert [r["image_path"] for r in _observations(tmp_path)] == [str(image)]
+
+
+def test_generated_guard_only_protects_own_liaison_and_allows_reads(tmp_path: Path) -> None:
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    for identifier, owner in (("sister", "mech"), ("own", "wire")):
+        (liaison / f"{identifier}.ux-request.json").write_text(
+            json.dumps({"target_agent": owner}), encoding="utf-8"
+        )
+    for path, edit_status in (
+        ("liaison/sister.ux-response.json", 0),
+        ("liaison/own.ux-response.json", 2),
+        ("liaison/notice.bard-song.json", 0),
+        ("observations/mech/decisions.jsonl", 0),
+    ):
+        for action, expected in (("view", 0), ("str_replace", edit_status)):
+            payload = {
+                "working_dir": str(tmp_path),
+                "tool_name": "file_editor",
+                "tool_input": {"command": action, "path": path},
+            }
+            assert _run_hook(PROTECT_SCRIPT, payload).returncode == expected, (path, action)
