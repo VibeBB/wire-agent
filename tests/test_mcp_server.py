@@ -32,7 +32,7 @@ EXPECTED = {
     "wire_continuity_export": True,
     "wire_import": True,
     "wire_drawio": True,
-    "wire_drawio_lint": False,
+    "wire_drawio_lint": True,
     "wire_record_decision": True,
     "wire_record_impression": True,
     "wire_record_vision_review": True,
@@ -60,6 +60,8 @@ def test_tool_annotations() -> None:
         assert annotations.destructive_hint is EXPECTED[tool.name]
         assert annotations.idempotent_hint is True
         assert annotations.open_world_hint is False
+        if EXPECTED[tool.name]:
+            assert "workspace" in tool.input_schema["required"]
 
 
 def _call(name: str, args: dict[str, Any]) -> list[mcp.types.ContentBlock]:
@@ -104,7 +106,12 @@ def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     blocks = _call(
         "wire_author",
-        {"contract_path": "example.contract.json", "out_dir": "out", "png": True},
+        {
+            "workspace": str(tmp_path),
+            "contract_path": "example.contract.json",
+            "out_dir": "out",
+            "png": True,
+        },
     )
     kinds = [type(block) for block in blocks]
     assert mcp.types.ImageContent in kinds
@@ -120,6 +127,7 @@ def test_wire_author_baseline_records_and_matches(
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     baseline = tmp_path / "baseline.json"
     args = {
+        "workspace": str(tmp_path),
         "contract_path": "example.contract.json",
         "out_dir": "out",
         "png": True,
@@ -214,19 +222,24 @@ def test_wire_view_image_returns_inline_image(
 
 def test_wire_ux_inbox_over_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    payload = _payload(_call_result("wire_ux_inbox", {}))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    assert _call_result("wire_ux_inbox", {}).is_error
+    assert _call_result("wire_ux_inbox", {"workspace": str(tmp_path.parent)}).is_error
+    payload = _payload(_call_result("wire_ux_inbox", {"workspace": str(selected)}))
     assert payload["requests"] == []
 
 
 def test_vrp_v2_read_tools_over_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    status = _payload(_call_result("wire_records_status", {}))
+    workspace = {"workspace": str(tmp_path)}
+    status = _payload(_call_result("wire_records_status", workspace))
     assert "verdict" in status
-    digest = _payload(_call_result("wire_records_digest", {}))
+    digest = _payload(_call_result("wire_records_digest", workspace))
     assert "systems" in digest
-    search = _payload(_call_result("wire_records_search", {"query": "W1"}))
+    search = _payload(_call_result("wire_records_search", {**workspace, "query": "W1"}))
     assert search["results"] == []
-    bad = _call_result("wire_record_insight", {"insight": {}})
+    bad = _call_result("wire_record_insight", {**workspace, "insight": {}})
     assert bad.is_error
 
 
@@ -240,3 +253,32 @@ def test_vrp_v2_tools_are_listed() -> None:
         "wire_records_digest",
         "wire_records_search",
     } <= names
+
+
+def test_drawio_lint_writes_only_in_selected_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    workspace = tmp_path / "selected"
+    workspace.mkdir()
+    (workspace / "input.drawio").write_text("<mxfile/>", encoding="utf-8")
+    args = {"diagram_path": "input.drawio", "output_path": "report.json"}
+    assert _call_result("wire_drawio_lint", args).is_error
+    scoped = {**args, "workspace": str(workspace)}
+    assert _call_result("wire_drawio_lint", {**scoped, "output_path": "../report.json"}).is_error
+    assert not _call_result("wire_drawio_lint", scoped).is_error
+    assert (workspace / "report.json").is_file()
+    assert not (tmp_path / "report.json").exists()
+
+
+def test_drawio_rejects_external_output_in_raw_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    for flag in ("-o", "--output", "--output=../export.png"):
+        result = _call_result(
+            "wire_drawio",
+            {"workspace": str(tmp_path), "input_path": "input.drawio", "options": [flag]},
+        )
+        assert result.is_error
+        assert "unsupported wire_drawio option" in _payload(result)["detail"]

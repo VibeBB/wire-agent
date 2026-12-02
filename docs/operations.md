@@ -89,8 +89,9 @@ guess — no degradation of gate authority either way. Workspace renders
 reach the model inline from `wire_author`/`wire_drawio` or through
 `wire_view_image`; see [records-and-vision.md](records-and-vision.md).
 
-`wire_drawio` / `python -m wire drawio` proxy the full `drawio -x`
-surface; see `plugins/wire/commands/export.md` for the flag cheat sheet
+`python -m wire drawio` proxies the full `drawio -x` surface; the MCP
+`wire_drawio` tool accepts rendering flags but takes paths only through its
+workspace-scoped path arguments; see `plugins/wire/commands/export.md` for the flag cheat sheet
 (layer selection, `--size page` print PDFs, `-u` uncompressed XML,
 `--theme`, `--layout`).
 
