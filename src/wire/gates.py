@@ -790,7 +790,7 @@ def _check_route_keepout(contract: HarnessContract) -> list[GateCheck]:
     return checks
 
 
-def _check_import_freshness(contract: HarnessContract) -> list[GateCheck]:
+def _check_import_freshness(contract: HarnessContract, root: Path | None = None) -> list[GateCheck]:
     """Every hashed imported source must still match the bytes that were copied."""
     from .imports import resolve_source_ref
 
@@ -798,7 +798,7 @@ def _check_import_freshness(contract: HarnessContract) -> list[GateCheck]:
     for source in contract.imported_sources:
         if source.sha256 is None:
             continue
-        path = resolve_source_ref(source.ref)
+        path = resolve_source_ref(source.ref, root)
         try:
             current = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError:
@@ -825,7 +825,9 @@ def _check_import_freshness(contract: HarnessContract) -> list[GateCheck]:
     return checks
 
 
-def _check_import_provenance(contract: HarnessContract) -> list[GateCheck]:
+def _check_import_provenance(
+    contract: HarnessContract, root: Path | None = None
+) -> list[GateCheck]:
     """Every hashed mech import carries an envelope v3 sidecar that still holds."""
     from ._envelope import check_envelope
     from .imports import resolve_source_ref
@@ -835,8 +837,8 @@ def _check_import_provenance(contract: HarnessContract) -> list[GateCheck]:
     for source in contract.imported_sources:
         if source.system != "mech" or source.sha256 is None:
             continue
-        path = resolve_source_ref(source.ref)
-        status, detail = check_envelope(path, "mech", workspace_root(), source.sha256)
+        path = resolve_source_ref(source.ref, root)
+        status, detail = check_envelope(path, "mech", root or workspace_root(), source.sha256)
         checks.append(GateCheck("import_provenance", source.id, status, detail=detail))
     return checks or [GateCheck("import_provenance", "imports", "pass", detail="no mech imports")]
 
@@ -886,11 +888,13 @@ def _check_manifest(contract: HarnessContract, out_dir: Path | None) -> list[Gat
     ]
 
 
-def _check_sim_pdn(contract: HarnessContract, base_dir: Path | None) -> list[GateCheck]:
+def _check_sim_pdn(
+    contract: HarnessContract, base_dir: Path | None, root: Path | None = None
+) -> list[GateCheck]:
     from .sim_pdn import pdn_findings, resolve_response
     from .workspace import workspace_root
 
-    root = workspace_root()
+    root = root or workspace_root()
     response = resolve_response(contract, base_dir or root)
     return [
         GateCheck("sim_pdn", subject, status, measured=measured, detail=detail)
@@ -899,7 +903,11 @@ def _check_sim_pdn(contract: HarnessContract, base_dir: Path | None) -> list[Gat
 
 
 def run_gates(
-    contract: HarnessContract, out_dir: Path | None = None, base_dir: Path | None = None
+    contract: HarnessContract,
+    out_dir: Path | None = None,
+    base_dir: Path | None = None,
+    *,
+    root: Path | None = None,
 ) -> GateReport:
     """Run every L1 check; verdict is pass iff all checks pass.
 
@@ -925,9 +933,9 @@ def run_gates(
     checks.extend(_wrap("route_geometry", _check_route_geometry, contract))
     checks.extend(_wrap("route_keepout", _check_route_keepout, contract))
     checks.extend(_wrap("route_fit", _check_route_fit, contract))
-    checks.extend(_wrap("import_freshness", _check_import_freshness, contract))
-    checks.extend(_wrap("import_provenance", _check_import_provenance, contract))
+    checks.extend(_wrap("import_freshness", _check_import_freshness, contract, root))
+    checks.extend(_wrap("import_provenance", _check_import_provenance, contract, root))
     checks.extend(_wrap("manifest_integrity", _check_manifest, contract, out_dir))
-    checks.extend(_wrap("sim_pdn", _check_sim_pdn, contract, base_dir))
+    checks.extend(_wrap("sim_pdn", _check_sim_pdn, contract, base_dir, root))
     verdict: Literal["pass", "fail"] = "pass" if all(c.status == "pass" for c in checks) else "fail"
     return GateReport(checks=checks, verdict=verdict)

@@ -60,7 +60,7 @@ def test_tool_annotations() -> None:
         assert annotations.destructive_hint is EXPECTED[tool.name]
         assert annotations.idempotent_hint is True
         assert annotations.open_world_hint is False
-        if EXPECTED[tool.name]:
+        if EXPECTED[tool.name] or tool.name == "wire_gates":
             assert "workspace" in tool.input_schema["required"]
 
 
@@ -97,6 +97,42 @@ def test_image_content_attaches_png(tmp_path: Path) -> None:
     assert isinstance(block, mcp.types.ImageContent)
     assert block.mime_type == "image/png"
     assert base64.b64decode(block.data) == data
+
+
+def test_wire_import_and_gates_use_selected_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    shutil.copyfile(EXAMPLE_CONTRACT, selected / "example.contract.json")
+    source = selected / "board.connectivity.json"
+    source.write_text(
+        json.dumps({"schema_version": 1, "system": "circuit", "connectors": [], "nets": []}),
+        encoding="utf-8",
+    )
+    blocks = _call(
+        "wire_import",
+        {
+            "workspace": str(selected),
+            "contract_path": "example.contract.json",
+            "source_path": source.name,
+            "kind": "circuit-json",
+        },
+    )
+    imported = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
+    assert imported["verdict"] == "pass", imported
+    assert imported["merged_contract"]["imported_sources"][-1]["ref"] == source.name
+    assert (selected / "observations/wire/reads.jsonl").is_file()
+    assert not (tmp_path / "observations").exists()
+    blocks = _call(
+        "wire_gates",
+        {"workspace": str(selected), "contract_path": Path(imported["out_path"]).name},
+    )
+    gates = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
+    assert "checks" in gates, gates
+    freshness = [check for check in gates["checks"] if check["id"] == "import_freshness"]
+    assert freshness and all(check["status"] == "pass" for check in freshness)
 
 
 def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

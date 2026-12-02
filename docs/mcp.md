@@ -10,7 +10,7 @@ resolved against the workspace root (`OPENHANDS_PROJECT_DIR` or the
 working directory) by `workspace_path`; paths outside the workspace are
 rejected.
 
-All writing tools, liaison and record tools, and the PDN check require `workspace`: the absolute path of the
+All writing tools, liaison and record tools, gates, and the PDN check require `workspace`: the absolute path of the
 selected conversation workspace, within the launcher mount. Their relative
 paths and generated files are scoped to that directory. For Draw.io MCP exports,
 set the destination through `output_path`; the optional flags are limited to

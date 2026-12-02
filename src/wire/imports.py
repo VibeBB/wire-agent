@@ -99,19 +99,19 @@ def load_envelope_source(path: Path) -> EnvelopeSource:
     return EnvelopeSource.model_validate(value)
 
 
-def source_ref(source_path: Path) -> str:
+def source_ref(source_path: Path, root: Path | None = None) -> str:
     """Workspace-relative ref when the source lives in the workspace, else absolute."""
     resolved = source_path.resolve()
-    root = workspace_root()
+    root = root or workspace_root()
     try:
         return resolved.relative_to(root).as_posix()
     except ValueError:
         return str(resolved)
 
 
-def resolve_source_ref(ref: str) -> Path:
+def resolve_source_ref(ref: str, root: Path | None = None) -> Path:
     path = Path(ref)
-    return path if path.is_absolute() else workspace_root() / path
+    return path if path.is_absolute() else (root or workspace_root()) / path
 
 
 def _upsert_source(data: dict[str, Any], entry: dict[str, Any]) -> str:
@@ -138,6 +138,8 @@ def import_connectivity(
     contract: HarnessContract,
     source: ConnectivitySource,
     source_path: Path,
+    *,
+    root: Path | None = None,
 ) -> HarnessContract:
     """Merge a connectivity source into the contract with provenance.
 
@@ -165,7 +167,7 @@ def import_connectivity(
         data,
         {
             "system": source.system,
-            "ref": source_ref(source_path),
+            "ref": source_ref(source_path, root),
             "sha256": digest,
             "description": f"{len(source.connectors)} connectors, {len(source.nets)} nets",
         },
@@ -221,6 +223,8 @@ def import_envelope(
     contract: HarnessContract,
     source: EnvelopeSource,
     source_path: Path,
+    *,
+    root: Path | None = None,
 ) -> HarnessContract:
     """Record an envelope source; its anchors (names, kinds, positions) become resolvable.
 
@@ -235,7 +239,7 @@ def import_envelope(
         data,
         {
             "system": "mech",
-            "ref": source_ref(source_path),
+            "ref": source_ref(source_path, root),
             "sha256": _sha256_file(source_path),
             "description": f"{len(source.anchors)} anchors",
             "anchors": names,

@@ -463,7 +463,7 @@ _WORKSPACE_HANDLERS: dict[str, Callable[[dict[str, Any], Path], dict[str, Any]]]
 _SCOPED_TOOLS = (
     set(_WORKSPACE_HANDLERS)
     | {name for name, annotation in _ANNOTATIONS.items() if annotation.destructive_hint}
-    | {"wire_sim_pdn_check"}
+    | {"wire_gates", "wire_sim_pdn_check"}
 )
 
 _DRAWIO_VALUE_OPTIONS = {
@@ -569,7 +569,8 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
                 png=arguments.get("png", True),
                 drawio=",".join(arguments.get("drawio", [])),
                 baseline=_path_arg(arguments.get("baseline_path"), root),
-            )
+            ),
+            root=root,
         )
         images: list[types.ContentBlock] = []
         shown: list[str] = []
@@ -586,7 +587,8 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
                 _ns(
                     contract=str(workspace_path(arguments["contract_path"], root)),
                     out=_path_arg(arguments.get("out_dir"), root),
-                )
+                ),
+                root=root,
             )
         )
     if name == "wire_sim_pdn_request":
@@ -628,7 +630,8 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
                 source=str(workspace_path(arguments["source_path"], root)),
                 kind=arguments["kind"],
                 out=str(out_path),
-            )
+            ),
+            root=root,
         )
         if result.get("verdict") == "pass":
             result["merged_contract"] = json.loads(out_path.read_text(encoding="utf-8"))

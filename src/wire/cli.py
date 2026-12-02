@@ -94,7 +94,7 @@ def _apply_baseline(
     return result
 
 
-def cmd_author(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_author(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     out_dir = Path(args.out)
     try:
         contract = _load(args.contract)
@@ -110,7 +110,7 @@ def cmd_author(args: argparse.Namespace) -> dict[str, Any]:
         )
     except (KeyError, RuntimeError) as exc:
         return {"verdict": "fail", "stage": "export", "detail": str(exc)}
-    gate_report = run_gates(contract, out_dir, Path(args.contract).parent)
+    gate_report = run_gates(contract, out_dir, root or Path(args.contract).parent, root=root)
     report_path = write_report(contract, gate_report, out_dir)
     result = gate_report.to_dict(contract)
     result["report_path"] = str(report_path)
@@ -170,13 +170,16 @@ def cmd_drawio_lint(args: argparse.Namespace) -> dict[str, Any]:
     return report.model_dump(mode="json")
 
 
-def cmd_gates(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_gates(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     try:
         contract = _load(args.contract)
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     gate_report = run_gates(
-        contract, Path(args.out) if args.out else None, Path(args.contract).parent
+        contract,
+        Path(args.out) if args.out else None,
+        root or Path(args.contract).parent,
+        root=root,
     )
     return gate_report.to_dict(contract)
 
@@ -382,7 +385,7 @@ def cmd_ux(args: argparse.Namespace) -> dict[str, Any]:
         return {"verdict": "fail", "stage": "ux-respond", "detail": str(exc)}
 
 
-def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
+def cmd_import(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     try:
         contract = _load(args.contract)
     except Exception as exc:
@@ -391,12 +394,16 @@ def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
     try:
         if args.kind == "circuit-json":
             merged = import_connectivity(
-                contract, load_connectivity_source(source_path), source_path
+                contract, load_connectivity_source(source_path), source_path, root=root
             )
         elif args.kind == "csv":
-            merged = import_connectivity(contract, load_connectivity_csv(source_path), source_path)
+            merged = import_connectivity(
+                contract, load_connectivity_csv(source_path), source_path, root=root
+            )
         elif args.kind == "mech-envelope":
-            merged = import_envelope(contract, load_envelope_source(source_path), source_path)
+            merged = import_envelope(
+                contract, load_envelope_source(source_path), source_path, root=root
+            )
         else:
             return {"verdict": "fail", "stage": "import", "detail": f"unknown kind {args.kind}"}
     except Exception as exc:
@@ -408,11 +415,11 @@ def cmd_import(args: argparse.Namespace) -> dict[str, Any]:
         "design": merged.name,
         "imported_sources": [s.id for s in merged.imported_sources],
         "out": str(out),
-        "impressions": _record_import_read(source_path, args.kind),
+        "impressions": _record_import_read(source_path, args.kind, root),
     }
 
 
-def _record_import_read(source_path: Path, kind: str) -> dict[str, Any]:
+def _record_import_read(source_path: Path, kind: str, root: Path | None = None) -> dict[str, Any]:
     """Log the sister impressions that came with an import (VRP v2 read receipt).
 
     Unresolvable refs are reported as unknown; they never fail the import,
@@ -427,7 +434,7 @@ def _record_import_read(source_path: Path, kind: str) -> dict[str, Any]:
     if producer is None:
         return {"verdict": "unknown", "detail": f"{kind} sources carry no producer impressions"}
     try:
-        logged = record_read({"artifact": str(source_path.resolve()), "producer": producer})
+        logged = record_read({"artifact": str(source_path.resolve()), "producer": producer}, root)
     except (OSError, ValueError, ValidationError) as exc:
         return {"verdict": "unknown", "detail": str(exc)}
     record = logged["record"]
