@@ -238,11 +238,13 @@ def _validate_sister_output(
 ) -> None:
     if root is not None:
         from ._envelope import sidecar_path
+        from ._vrp import OBSERVATIONS_DIR
         from .workspace import workspace_path
 
         artifact = out_dir / f"{contract.contract_id}.{suffix}.json"
         workspace_path(artifact, root)
         workspace_path(sidecar_path(artifact), root)
+        workspace_path(Path(OBSERVATIONS_DIR) / "wire" / "decisions.jsonl", root)
 
 
 def cmd_formboard(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:

@@ -175,6 +175,27 @@ def test_wire_default_export_checks_only_its_destinations(
     assert not (tmp_path / "unused").exists()
 
 
+def test_wire_sister_export_rejects_symlinked_decision_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "workspace"
+    selected.mkdir()
+    contract = selected / "example.contract.json"
+    shutil.copyfile(EXAMPLE_CONTRACT, contract)
+    records = selected / "observations/wire"
+    records.mkdir(parents=True)
+    outside_log = tmp_path / "decisions.jsonl"
+    outside_log.write_text("", encoding="utf-8")
+    (records / "decisions.jsonl").symlink_to(outside_log)
+    response = _call_result(
+        "wire_formboard_export", {"workspace": str(selected), "contract_path": contract.name}
+    )
+    assert response.is_error
+    assert "symlink" in _payload(response)["detail"]
+    assert not list(selected.glob("*.wire-formboard.json"))
+
+
 def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if not DRAWIO_PRESENT:
         pytest.skip("drawio-desktop/xvfb not installed")
