@@ -1,7 +1,7 @@
 ---
 name: wire-contract
 description: Author a HarnessContract contract.json and its intake sidecar.
-version: 1.2.2
+version: 1.3.0
 license: BSD-3-Clause
 triggers:
   - harness contract

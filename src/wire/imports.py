@@ -20,7 +20,7 @@ from .contract import (
     HarnessContract,
     KeepoutBox,
 )
-from .workspace import workspace_root
+from .workspace import workspace_path, workspace_root
 
 CONNECTIVITY_SYSTEMS = ("circuit", "csv", "kbl", "vec")
 
@@ -99,29 +99,40 @@ def load_envelope_source(path: Path) -> EnvelopeSource:
     return EnvelopeSource.model_validate(value)
 
 
-def source_ref(source_path: Path) -> str:
+def source_ref(source_path: Path, root: Path | None = None) -> str:
     """Workspace-relative ref when the source lives in the workspace, else absolute."""
     resolved = source_path.resolve()
-    root = workspace_root()
+    root = root or workspace_root()
     try:
         return resolved.relative_to(root).as_posix()
     except ValueError:
         return str(resolved)
 
 
-def resolve_source_ref(ref: str) -> Path:
+def resolve_source_ref(ref: str, root: Path | None = None) -> Path:
     path = Path(ref)
-    return path if path.is_absolute() else workspace_root() / path
+    return path if path.is_absolute() else (root or workspace_root()) / path
 
 
-def _upsert_source(data: dict[str, Any], entry: dict[str, Any]) -> str:
+def _legacy_source_alias(ref: str, root: Path) -> str | None:
+    legacy_ref = source_ref(resolve_source_ref(ref, root))
+    try:
+        workspace_ref = workspace_path(legacy_ref, root)
+    except ValueError:
+        return None
+    return legacy_ref if not workspace_ref.exists() else None
+
+
+def _upsert_source(data: dict[str, Any], entry: dict[str, Any], root: Path | None) -> str:
     """Replace the entry for the same (system, ref), else append a fresh I* id."""
     sources = cast(list[dict[str, Any]], data["imported_sources"])
-    for index, existing in enumerate(sources):
-        if existing["system"] == entry["system"] and existing["ref"] == entry["ref"]:
-            entry["id"] = existing["id"]
-            sources[index] = entry
-            return str(existing["id"])
+    refs = (entry["ref"], _legacy_source_alias(entry["ref"], root) if root is not None else None)
+    for ref in refs:
+        for index, existing in enumerate(sources):
+            if existing["system"] == entry["system"] and existing["ref"] == ref:
+                entry["id"] = existing["id"]
+                sources[index] = entry
+                return str(existing["id"])
     entry["id"] = _next_id("I", {str(source["id"]) for source in sources})
     sources.append(entry)
     return str(entry["id"])
@@ -138,6 +149,8 @@ def import_connectivity(
     contract: HarnessContract,
     source: ConnectivitySource,
     source_path: Path,
+    *,
+    root: Path | None = None,
 ) -> HarnessContract:
     """Merge a connectivity source into the contract with provenance.
 
@@ -165,10 +178,11 @@ def import_connectivity(
         data,
         {
             "system": source.system,
-            "ref": source_ref(source_path),
+            "ref": source_ref(source_path, root),
             "sha256": digest,
             "description": f"{len(source.connectors)} connectors, {len(source.nets)} nets",
         },
+        root,
     )
     for conn in source.connectors:
         if conn.ref in known_c:
@@ -221,6 +235,8 @@ def import_envelope(
     contract: HarnessContract,
     source: EnvelopeSource,
     source_path: Path,
+    *,
+    root: Path | None = None,
 ) -> HarnessContract:
     """Record an envelope source; its anchors (names, kinds, positions) become resolvable.
 
@@ -235,7 +251,7 @@ def import_envelope(
         data,
         {
             "system": "mech",
-            "ref": source_ref(source_path),
+            "ref": source_ref(source_path, root),
             "sha256": _sha256_file(source_path),
             "description": f"{len(source.anchors)} anchors",
             "anchors": names,
@@ -246,6 +262,7 @@ def import_envelope(
                 else {"keepouts": [box.model_dump() for box in source.keepouts]}
             ),
         },
+        root,
     )
     return HarnessContract.model_validate(data)
 

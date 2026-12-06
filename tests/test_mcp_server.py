@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -32,7 +33,7 @@ EXPECTED = {
     "wire_continuity_export": True,
     "wire_import": True,
     "wire_drawio": True,
-    "wire_drawio_lint": False,
+    "wire_drawio_lint": True,
     "wire_record_decision": True,
     "wire_record_impression": True,
     "wire_record_vision_review": True,
@@ -60,6 +61,8 @@ def test_tool_annotations() -> None:
         assert annotations.destructive_hint is EXPECTED[tool.name]
         assert annotations.idempotent_hint is True
         assert annotations.open_world_hint is False
+        if EXPECTED[tool.name] or tool.name == "wire_gates":
+            assert "workspace" in tool.input_schema["required"]
 
 
 def _call(name: str, args: dict[str, Any]) -> list[mcp.types.ContentBlock]:
@@ -97,6 +100,102 @@ def test_image_content_attaches_png(tmp_path: Path) -> None:
     assert base64.b64decode(block.data) == data
 
 
+@pytest.mark.parametrize("other_source", [False, True])
+def test_wire_import_and_gates_use_selected_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other_source: bool
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    shutil.copyfile(EXAMPLE_CONTRACT, selected / "example.contract.json")
+    source = selected / "board.connectivity.json"
+    source.write_text(
+        json.dumps({"schema_version": 1, "system": "circuit", "connectors": [], "nets": []}),
+        encoding="utf-8",
+    )
+    contract_path = selected / "example.contract.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    existing = source
+    if other_source:
+        existing = selected / "selected" / source.name
+        existing.parent.mkdir()
+        existing.write_text(source.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    contract["imported_sources"] = [
+        {
+            "id": "I1",
+            "system": "circuit",
+            "ref": f"selected/{source.name}",
+            "sha256": hashlib.sha256(existing.read_bytes()).hexdigest(),
+        }
+    ]
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    blocks = _call(
+        "wire_import",
+        {
+            "workspace": str(selected),
+            "contract_path": "example.contract.json",
+            "source_path": source.name,
+            "kind": "circuit-json",
+        },
+    )
+    imported = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
+    assert imported["verdict"] == "pass", imported
+    sources = imported["merged_contract"]["imported_sources"]
+    assert [(item["id"], item["ref"]) for item in sources] == (
+        [("I1", f"selected/{source.name}"), ("I2", source.name)]
+        if other_source
+        else [("I1", source.name)]
+    )
+    assert (selected / "observations/wire/reads.jsonl").is_file()
+    assert not (tmp_path / "observations").exists()
+    blocks = _call(
+        "wire_gates",
+        {"workspace": str(selected), "contract_path": Path(imported["out_path"]).name},
+    )
+    gates = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
+    assert "checks" in gates, gates
+    freshness = [check for check in gates["checks"] if check["id"] == "import_freshness"]
+    assert freshness and all(check["status"] == "pass" for check in freshness)
+
+
+def test_wire_default_export_checks_only_its_destinations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    contract = tmp_path / "example.contract.json"
+    shutil.copyfile(EXAMPLE_CONTRACT, contract)
+    (tmp_path / "unrelated-link").symlink_to(tmp_path / "unused")
+    args = {"workspace": str(tmp_path), "contract_path": contract.name}
+    assert not _call_result("wire_formboard_export", args).is_error
+    artifact = next(tmp_path.glob("*.wire-formboard.json"))
+    sidecar = artifact.with_suffix(".provenance.json")
+    sidecar.unlink()
+    sidecar.symlink_to(tmp_path / "unused")
+    assert _call_result("wire_formboard_export", args).is_error
+    assert not (tmp_path / "unused").exists()
+
+
+def test_wire_sister_export_rejects_symlinked_decision_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "workspace"
+    selected.mkdir()
+    contract = selected / "example.contract.json"
+    shutil.copyfile(EXAMPLE_CONTRACT, contract)
+    records = selected / "observations/wire"
+    records.mkdir(parents=True)
+    outside_log = tmp_path / "decisions.jsonl"
+    outside_log.write_text("", encoding="utf-8")
+    (records / "decisions.jsonl").symlink_to(outside_log)
+    response = _call_result(
+        "wire_formboard_export", {"workspace": str(selected), "contract_path": contract.name}
+    )
+    assert response.is_error
+    assert "symlink" in _payload(response)["detail"]
+    assert not list(selected.glob("*.wire-formboard.json"))
+
+
 def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if not DRAWIO_PRESENT:
         pytest.skip("drawio-desktop/xvfb not installed")
@@ -104,7 +203,12 @@ def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     blocks = _call(
         "wire_author",
-        {"contract_path": "example.contract.json", "out_dir": "out", "png": True},
+        {
+            "workspace": str(tmp_path),
+            "contract_path": "example.contract.json",
+            "out_dir": "out",
+            "png": True,
+        },
     )
     kinds = [type(block) for block in blocks]
     assert mcp.types.ImageContent in kinds
@@ -120,6 +224,7 @@ def test_wire_author_baseline_records_and_matches(
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     baseline = tmp_path / "baseline.json"
     args = {
+        "workspace": str(tmp_path),
         "contract_path": "example.contract.json",
         "out_dir": "out",
         "png": True,
@@ -214,19 +319,24 @@ def test_wire_view_image_returns_inline_image(
 
 def test_wire_ux_inbox_over_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    payload = _payload(_call_result("wire_ux_inbox", {}))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    assert _call_result("wire_ux_inbox", {}).is_error
+    assert _call_result("wire_ux_inbox", {"workspace": str(tmp_path.parent)}).is_error
+    payload = _payload(_call_result("wire_ux_inbox", {"workspace": str(selected)}))
     assert payload["requests"] == []
 
 
 def test_vrp_v2_read_tools_over_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    status = _payload(_call_result("wire_records_status", {}))
+    workspace = {"workspace": str(tmp_path)}
+    status = _payload(_call_result("wire_records_status", workspace))
     assert "verdict" in status
-    digest = _payload(_call_result("wire_records_digest", {}))
+    digest = _payload(_call_result("wire_records_digest", workspace))
     assert "systems" in digest
-    search = _payload(_call_result("wire_records_search", {"query": "W1"}))
+    search = _payload(_call_result("wire_records_search", {**workspace, "query": "W1"}))
     assert search["results"] == []
-    bad = _call_result("wire_record_insight", {"insight": {}})
+    bad = _call_result("wire_record_insight", {**workspace, "insight": {}})
     assert bad.is_error
 
 
@@ -240,3 +350,32 @@ def test_vrp_v2_tools_are_listed() -> None:
         "wire_records_digest",
         "wire_records_search",
     } <= names
+
+
+def test_drawio_lint_writes_only_in_selected_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    workspace = tmp_path / "selected"
+    workspace.mkdir()
+    (workspace / "input.drawio").write_text("<mxfile/>", encoding="utf-8")
+    args = {"diagram_path": "input.drawio", "output_path": "report.json"}
+    assert _call_result("wire_drawio_lint", args).is_error
+    scoped = {**args, "workspace": str(workspace)}
+    assert _call_result("wire_drawio_lint", {**scoped, "output_path": "../report.json"}).is_error
+    assert not _call_result("wire_drawio_lint", scoped).is_error
+    assert (workspace / "report.json").is_file()
+    assert not (tmp_path / "report.json").exists()
+
+
+def test_drawio_rejects_external_output_in_raw_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    for flag in ("-o", "--output", "--output=../export.png"):
+        result = _call_result(
+            "wire_drawio",
+            {"workspace": str(tmp_path), "input_path": "input.drawio", "options": [flag]},
+        )
+        assert result.is_error
+        assert "unsupported wire_drawio option" in _payload(result)["detail"]

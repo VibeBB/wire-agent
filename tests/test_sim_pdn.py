@@ -132,6 +132,21 @@ def test_fail_stays_fail_and_carries_guidance(tmp_path: Path) -> None:
     assert "fix: use WT2" in result["checks"][1]["detail"]
 
 
+def test_gate_resolves_response_relative_to_nested_contract(tmp_path: Path) -> None:
+    nested = tmp_path / "design"
+    nested.mkdir()
+    response = _answer(tmp_path, _contract(), PASSING)
+    nested_response = nested / RESPONSE
+    nested_response.parent.mkdir()
+    envelope = sidecar_path(response)
+    request = response.with_name(response.name.replace(".sim-response.json", ".sim-request.json"))
+    request.rename(nested_response.parent / request.name)
+    response.rename(nested_response)
+    envelope.rename(sidecar_path(nested_response))
+    checks = run_gates(_contract(), base_dir=nested, root=tmp_path).checks
+    assert [check.status for check in checks if check.id == "sim_pdn"] == ["pass", "pass", "pass"]
+
+
 def test_stale_contract_fails(tmp_path: Path) -> None:
     response = _answer(tmp_path, _contract(), PASSING)
     data = example_contract_data()

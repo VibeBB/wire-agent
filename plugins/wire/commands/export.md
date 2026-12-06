@@ -46,7 +46,10 @@ applies whether the review ran through `wire-review` or inline here.
 
 For arbitrary drawio-desktop exports (vsdx/csv/mermaid inputs, page/layer
 selection, layout passes), the `wire_drawio` MCP tool and
-`python -m wire drawio` pass any `-x` options through. Useful flags:
+`python -m wire drawio` support the rendering flags below. The CLI also
+allows arbitrary options; MCP calls require the selected absolute `workspace`
+and take paths only through `input_path`, `output_path`, and `baseline_path`.
+Useful flags:
 `-l wires` exports just the wires layer, `--size page --crop` a
 print-ready full-page PDF, `-u` an uncompressed (diffable) SVG/XML,
 `--theme dark` a dark render, `-s`/`--width`/`--height` rescale, `-t`

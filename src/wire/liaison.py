@@ -199,7 +199,7 @@ class RespondInput(_Strict):
 
 
 def liaison_dir(root: Path | None = None) -> Path:
-    return (root or workspace_root()) / LIAISON_DIR
+    return workspace_path(LIAISON_DIR, root)
 
 
 def _read_json(path: Path) -> Any:
@@ -493,7 +493,7 @@ def respond(payload: Mapping[str, Any], root: Path | None = None) -> dict[str, A
         records_heads=heads,
         responded_at=datetime.now(UTC).isoformat(),
     )
-    out = directory / f"{request.id}{RESPONSE_SUFFIX}"
+    out = workspace_path(directory / f"{request.id}{RESPONSE_SUFFIX}", base)
     out.write_text(
         json.dumps(response.model_dump(mode="json"), indent=2, sort_keys=True, ensure_ascii=False)
         + "\n",

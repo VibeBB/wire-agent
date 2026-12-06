@@ -1,7 +1,7 @@
 ---
 name: wire-workflow
 description: Execute a conversational wire harness design workflow with deterministic verification.
-version: 1.2.2
+version: 1.3.0
 license: BSD-3-Clause
 triggers:
   - wire harness
