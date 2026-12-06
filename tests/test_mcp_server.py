@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -111,6 +112,17 @@ def test_wire_import_and_gates_use_selected_workspace(
         json.dumps({"schema_version": 1, "system": "circuit", "connectors": [], "nets": []}),
         encoding="utf-8",
     )
+    contract_path = selected / "example.contract.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contract["imported_sources"] = [
+        {
+            "id": "I1",
+            "system": "circuit",
+            "ref": f"selected/{source.name}",
+            "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        }
+    ]
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
     blocks = _call(
         "wire_import",
         {
@@ -122,7 +134,10 @@ def test_wire_import_and_gates_use_selected_workspace(
     )
     imported = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
     assert imported["verdict"] == "pass", imported
-    assert imported["merged_contract"]["imported_sources"][-1]["ref"] == source.name
+    sources = imported["merged_contract"]["imported_sources"]
+    assert len(sources) == 1
+    assert sources[0]["ref"] == source.name
+    assert sources[0]["id"] == "I1"
     assert (selected / "observations/wire/reads.jsonl").is_file()
     assert not (tmp_path / "observations").exists()
     blocks = _call(

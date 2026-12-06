@@ -114,11 +114,14 @@ def resolve_source_ref(ref: str, root: Path | None = None) -> Path:
     return path if path.is_absolute() else (root or workspace_root()) / path
 
 
-def _upsert_source(data: dict[str, Any], entry: dict[str, Any]) -> str:
+def _upsert_source(data: dict[str, Any], entry: dict[str, Any], root: Path | None) -> str:
     """Replace the entry for the same (system, ref), else append a fresh I* id."""
     sources = cast(list[dict[str, Any]], data["imported_sources"])
+    legacy_ref = (
+        source_ref(resolve_source_ref(entry["ref"], root)) if root is not None else entry["ref"]
+    )
     for index, existing in enumerate(sources):
-        if existing["system"] == entry["system"] and existing["ref"] == entry["ref"]:
+        if existing["system"] == entry["system"] and existing["ref"] in (entry["ref"], legacy_ref):
             entry["id"] = existing["id"]
             sources[index] = entry
             return str(existing["id"])
@@ -171,6 +174,7 @@ def import_connectivity(
             "sha256": digest,
             "description": f"{len(source.connectors)} connectors, {len(source.nets)} nets",
         },
+        root,
     )
     for conn in source.connectors:
         if conn.ref in known_c:
@@ -250,6 +254,7 @@ def import_envelope(
                 else {"keepouts": [box.model_dump() for box in source.keepouts]}
             ),
         },
+        root,
     )
     return HarnessContract.model_validate(data)
 
