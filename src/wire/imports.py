@@ -20,7 +20,7 @@ from .contract import (
     HarnessContract,
     KeepoutBox,
 )
-from .workspace import workspace_root
+from .workspace import workspace_path, workspace_root
 
 CONNECTIVITY_SYSTEMS = ("circuit", "csv", "kbl", "vec")
 
@@ -114,17 +114,25 @@ def resolve_source_ref(ref: str, root: Path | None = None) -> Path:
     return path if path.is_absolute() else (root or workspace_root()) / path
 
 
+def _legacy_source_alias(ref: str, root: Path) -> str | None:
+    legacy_ref = source_ref(resolve_source_ref(ref, root))
+    try:
+        workspace_ref = workspace_path(legacy_ref, root)
+    except ValueError:
+        return None
+    return legacy_ref if not workspace_ref.exists() else None
+
+
 def _upsert_source(data: dict[str, Any], entry: dict[str, Any], root: Path | None) -> str:
     """Replace the entry for the same (system, ref), else append a fresh I* id."""
     sources = cast(list[dict[str, Any]], data["imported_sources"])
-    legacy_ref = (
-        source_ref(resolve_source_ref(entry["ref"], root)) if root is not None else entry["ref"]
-    )
-    for index, existing in enumerate(sources):
-        if existing["system"] == entry["system"] and existing["ref"] in (entry["ref"], legacy_ref):
-            entry["id"] = existing["id"]
-            sources[index] = entry
-            return str(existing["id"])
+    refs = (entry["ref"], _legacy_source_alias(entry["ref"], root) if root is not None else None)
+    for ref in refs:
+        for index, existing in enumerate(sources):
+            if existing["system"] == entry["system"] and existing["ref"] == ref:
+                entry["id"] = existing["id"]
+                sources[index] = entry
+                return str(existing["id"])
     entry["id"] = _next_id("I", {str(source["id"]) for source in sources})
     sources.append(entry)
     return str(entry["id"])

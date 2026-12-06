@@ -100,8 +100,9 @@ def test_image_content_attaches_png(tmp_path: Path) -> None:
     assert base64.b64decode(block.data) == data
 
 
+@pytest.mark.parametrize("other_source", [False, True])
 def test_wire_import_and_gates_use_selected_workspace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other_source: bool
 ) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     selected = tmp_path / "selected"
@@ -114,12 +115,17 @@ def test_wire_import_and_gates_use_selected_workspace(
     )
     contract_path = selected / "example.contract.json"
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    existing = source
+    if other_source:
+        existing = selected / "selected" / source.name
+        existing.parent.mkdir()
+        existing.write_text(source.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     contract["imported_sources"] = [
         {
             "id": "I1",
             "system": "circuit",
             "ref": f"selected/{source.name}",
-            "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            "sha256": hashlib.sha256(existing.read_bytes()).hexdigest(),
         }
     ]
     contract_path.write_text(json.dumps(contract), encoding="utf-8")
@@ -135,9 +141,11 @@ def test_wire_import_and_gates_use_selected_workspace(
     imported = json.loads(next(b.text for b in blocks if isinstance(b, mcp.types.TextContent)))
     assert imported["verdict"] == "pass", imported
     sources = imported["merged_contract"]["imported_sources"]
-    assert len(sources) == 1
-    assert sources[0]["ref"] == source.name
-    assert sources[0]["id"] == "I1"
+    assert [(item["id"], item["ref"]) for item in sources] == (
+        [("I1", f"selected/{source.name}"), ("I2", source.name)]
+        if other_source
+        else [("I1", source.name)]
+    )
     assert (selected / "observations/wire/reads.jsonl").is_file()
     assert not (tmp_path / "observations").exists()
     blocks = _call(
