@@ -64,7 +64,7 @@ def test_lock_versions_cover_direct_deps():
 
 
 def test_uv_pin_parsed():
-    assert uv_version_pin(ROOT) == "==0.13.10"
+    assert uv_version_pin(ROOT) == "==0.13.13"
 
 
 def test_workflow_files_have_expected_suffixes():
@@ -74,7 +74,7 @@ def test_workflow_files_have_expected_suffixes():
 
 def test_docker_arg_pins_parsed():
     args = docker_arg_pins(ROOT)
-    assert args["UV_VERSION"] == "0.13.10"
+    assert args["UV_VERSION"] == "0.13.13"
 
 
 def test_docker_arg_matches_uv_pin():
@@ -306,7 +306,7 @@ def test_workflow_downloads_cover_actionlint_and_trivy():
     assert actionlint.latest == "v1.7.12"
     assert actionlint.outdated is False
     trivy = by_name["aquasecurity/trivy"]
-    assert trivy.current == "v0.76.2"
+    assert trivy.current == "v0.77.0"
     assert trivy.outdated is False
 
     outdated = check_dependency_updates_module.check_workflow_downloads(
