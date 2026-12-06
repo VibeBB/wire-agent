@@ -892,10 +892,12 @@ def _check_sim_pdn(
     contract: HarnessContract, base_dir: Path | None, root: Path | None = None
 ) -> list[GateCheck]:
     from .sim_pdn import pdn_findings, resolve_response
-    from .workspace import workspace_root
+    from .workspace import workspace_path, workspace_root
 
+    response = resolve_response(contract, base_dir or root or workspace_root())
+    if root is not None and response is not None:
+        response = workspace_path(response, root)
     root = root or workspace_root()
-    response = resolve_response(contract, base_dir or root)
     return [
         GateCheck("sim_pdn", subject, status, measured=measured, detail=detail)
         for subject, status, measured, detail in pdn_findings(contract, response, root)

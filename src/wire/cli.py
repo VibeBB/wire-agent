@@ -110,7 +110,7 @@ def cmd_author(args: argparse.Namespace, *, root: Path | None = None) -> dict[st
         )
     except (KeyError, RuntimeError) as exc:
         return {"verdict": "fail", "stage": "export", "detail": str(exc)}
-    gate_report = run_gates(contract, out_dir, root or Path(args.contract).parent, root=root)
+    gate_report = run_gates(contract, out_dir, Path(args.contract).parent, root=root)
     report_path = write_report(contract, gate_report, out_dir)
     result = gate_report.to_dict(contract)
     result["report_path"] = str(report_path)
@@ -178,7 +178,7 @@ def cmd_gates(args: argparse.Namespace, *, root: Path | None = None) -> dict[str
     gate_report = run_gates(
         contract,
         Path(args.out) if args.out else None,
-        root or Path(args.contract).parent,
+        Path(args.contract).parent,
         root=root,
     )
     return gate_report.to_dict(contract)
