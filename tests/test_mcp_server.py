@@ -150,6 +150,23 @@ def test_wire_import_and_gates_use_selected_workspace(
     assert freshness and all(check["status"] == "pass" for check in freshness)
 
 
+def test_wire_default_export_checks_only_its_destinations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    contract = tmp_path / "example.contract.json"
+    shutil.copyfile(EXAMPLE_CONTRACT, contract)
+    (tmp_path / "unrelated-link").symlink_to(tmp_path / "unused")
+    args = {"workspace": str(tmp_path), "contract_path": contract.name}
+    assert not _call_result("wire_formboard_export", args).is_error
+    artifact = next(tmp_path.glob("*.wire-formboard.json"))
+    sidecar = artifact.with_suffix(".provenance.json")
+    sidecar.unlink()
+    sidecar.symlink_to(tmp_path / "unused")
+    assert _call_result("wire_formboard_export", args).is_error
+    assert not (tmp_path / "unused").exists()
+
+
 def test_wire_author_attaches_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if not DRAWIO_PRESENT:
         pytest.skip("drawio-desktop/xvfb not installed")

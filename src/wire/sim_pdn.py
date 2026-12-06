@@ -130,9 +130,13 @@ def write_sim_request(
 ) -> dict[str, Any]:
     """Write the sim brief and its v1 ``*.sim-request.json``; ``root`` relativises paths."""
     text = _brief_text(contract)
-    out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{contract.contract_id}.{KIND}"
     sim_path = out_dir / f"{stem}.sim.json"
+    request_path = out_dir / f"{stem}{_REQUEST_SUFFIX}"
+    if root is not None:
+        workspace_path(sim_path, root)
+        workspace_path(request_path, root)
+    out_dir.mkdir(parents=True, exist_ok=True)
     sim_path.write_text(text, encoding="utf-8")
     request_id, digest = expected_request(contract)
     brief_ref = (sim_path.relative_to(root) if root is not None else sim_path).as_posix()
@@ -150,7 +154,6 @@ def write_sim_request(
         ),
         "requested_by": "wire",
     }
-    request_path = out_dir / f"{stem}{_REQUEST_SUFFIX}"
     request_path.write_text(json.dumps(request, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return {
         "verdict": "pass",

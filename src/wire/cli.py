@@ -233,6 +233,18 @@ def _with_envelope(result: dict[str, Any], contract_path: str, root: Path | None
     return {**result, "decision_refs": body["decision_refs"]}
 
 
+def _validate_sister_output(
+    contract: HarnessContract, out_dir: Path, suffix: str, root: Path | None
+) -> None:
+    if root is not None:
+        from ._envelope import sidecar_path
+        from .workspace import workspace_path
+
+        artifact = out_dir / f"{contract.contract_id}.{suffix}.json"
+        workspace_path(artifact, root)
+        workspace_path(sidecar_path(artifact), root)
+
+
 def cmd_formboard(args: argparse.Namespace, *, root: Path | None = None) -> dict[str, Any]:
     """Write ``<contract_id>.wire-formboard.json`` for production-engineering."""
     from .formboard import write_formboard
@@ -242,6 +254,7 @@ def cmd_formboard(args: argparse.Namespace, *, root: Path | None = None) -> dict
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
+    _validate_sister_output(contract, out_dir, "wire-formboard", root)
     return _with_envelope(write_formboard(contract, out_dir), args.contract, root)
 
 
@@ -254,6 +267,7 @@ def cmd_crimp(args: argparse.Namespace, *, root: Path | None = None) -> dict[str
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
+    _validate_sister_output(contract, out_dir, "wire-crimp", root)
     return _with_envelope(write_crimp_table(contract, out_dir), args.contract, root)
 
 
@@ -266,6 +280,7 @@ def cmd_continuity(args: argparse.Namespace, *, root: Path | None = None) -> dic
     except Exception as exc:
         return {"verdict": "fail", "stage": "load", "detail": str(exc)}
     out_dir = Path(args.out) if args.out else Path(args.contract).parent
+    _validate_sister_output(contract, out_dir, "wire-continuity", root)
     return _with_envelope(write_continuity_table(contract, out_dir), args.contract, root)
 
 

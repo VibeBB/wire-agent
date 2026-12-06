@@ -594,22 +594,18 @@ async def dispatch_tool(name: str, arguments: dict[str, Any]) -> list[types.Cont
     if name == "wire_sim_pdn_request":
         contract_file = workspace_path(arguments["contract_path"], root)
         out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
-        reject_symlinks(Path(out_dir))
         return _text(cmd_sim_request(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_formboard_export":
         contract_file = workspace_path(arguments["contract_path"], root)
         out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
-        reject_symlinks(Path(out_dir))
         return _text(cmd_formboard(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_crimp_export":
         contract_file = workspace_path(arguments["contract_path"], root)
         out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
-        reject_symlinks(Path(out_dir))
         return _text(cmd_crimp(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_continuity_export":
         contract_file = workspace_path(arguments["contract_path"], root)
         out_dir = _path_arg(arguments.get("out_dir"), root) or str(Path(contract_file).parent)
-        reject_symlinks(Path(out_dir))
         return _text(cmd_continuity(_ns(contract=str(contract_file), out=out_dir), root=root))
     if name == "wire_sim_pdn_check":
         return _text(
