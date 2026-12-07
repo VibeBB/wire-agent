@@ -334,7 +334,42 @@ def _development_checkout(plugin_root: Path) -> bool:
     return branch.returncode == 0
 
 
-def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> str:
+def _installed_branch_source(plugin_root: Path) -> Path | None:
+    source = plugin_root.parents[1] / "src"
+    if (source / "wire" / "__init__.py").is_file():
+        return source
+    git = shutil.which("git")
+    if git is None:
+        return None
+    try:
+        index = json.loads((plugin_root.parent / ".installed.json").read_text(encoding="utf-8"))
+        install = index["extensions"]["wire"]
+        commit = install["resolved_ref"]
+        if Path(install["install_path"]).resolve() != plugin_root:
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    for home in _homes():
+        for repo in (home / ".openhands/cache/extensions").glob("wire-agent-*"):
+            source = repo / "src"
+            if not (source / "wire" / "__init__.py").is_file():
+                continue
+            head = _run_timed(
+                [git, "-C", str(repo), "rev-parse", "HEAD"],
+                "git rev-parse",
+                15,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if head.returncode == 0 and head.stdout.strip() == commit:
+                return source
+    return None
+
+
+def _ensure_image(
+    plugin_root: Path, *, pull: bool = True, prewarm: bool = False, prefer_checkout: bool = False
+) -> tuple[str, Path | None]:
     """Resolve the pinned tools image ref; fail when none is available.
 
     ``pull=False`` reports a missing local image without pulling it — the
@@ -353,6 +388,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
 
     development = _development_checkout(plugin_root)
     override_ref = os.environ.get("WIRE_TOOLS_IMAGE")
+    source = None
     if not development:
         if override_ref:
             raise RuntimeError("WIRE_TOOLS_IMAGE is only supported in development checkouts")
@@ -364,6 +400,11 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             pin = _lock_entry_ref(plugin_root / "skills/wire-workflow/tools-image.json", None)
             if pin is None or pin["image"] != wire_release_image.IMAGE:
                 raise RuntimeError("no bundled Wire development digest is pinned") from exc
+            source = _installed_branch_source(plugin_root)
+            if source is None:
+                raise RuntimeError(
+                    "Wire branch fallback requires the installed branch source"
+                ) from exc
             _verify_attestation(pin, override=False, required=True)
             ref = pin["ref"]
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -380,6 +421,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             raise RuntimeError("no development Wire tools image is pinned")
         _verify_attestation(pin, override=bool(override_ref))
         ref = pin["ref"]
+        source = resolve_source(plugin_root, prefer_checkout=prefer_checkout)
     try:
         inspect_result = subprocess.run(
             [docker, "image", "inspect", ref],
@@ -393,7 +435,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             f"docker image inspect timed out after {_INSPECT_TIMEOUT_S} seconds"
         ) from exc
     if inspect_result.returncode == 0:
-        return ref
+        return ref, source
     if not pull:
         raise RuntimeError(
             f"wire tools image {ref} not pulled locally; run 'wire_launcher.py prewarm' to fetch it"
@@ -409,7 +451,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"docker pull timed out after {_PULL_TIMEOUT_S} seconds") from exc
     if pull_result.returncode == 0:
-        return ref
+        return ref, source
     raise RuntimeError(f"wire tools image {ref} not present locally and pull failed")
 
 
@@ -505,14 +547,9 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
 
 def _serve_mcp() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
-    source = (
-        resolve_source(plugin_root, prefer_checkout=True)
-        if _development_checkout(plugin_root)
-        else None
-    )
 
     def command(workspace: Path | None) -> list[str]:
-        image = _ensure_image(plugin_root)
+        image, source = _ensure_image(plugin_root, prefer_checkout=True)
         return _docker_argv(
             image,
             source,
@@ -541,16 +578,15 @@ def main() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
     try:
         if argv[0] == "prewarm":
-            image = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
+            image, source = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
         else:
-            image = _ensure_image(plugin_root, pull="--warn" not in argv)
+            image, source = _ensure_image(plugin_root, pull="--warn" not in argv)
     except RuntimeError as exc:
         return _warn_or_die(str(exc), argv)
     if argv[0] == "prewarm":
         print(f"wire_launcher: tools image ready: {image}")
         return 0
 
-    source = resolve_source(plugin_root) if _development_checkout(plugin_root) else None
     if argv[0] in _MODULES:
         inner = ["python", "-m", _MODULES[argv[0]], *argv[1:]]
     else:

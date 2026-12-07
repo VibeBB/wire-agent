@@ -146,8 +146,10 @@ def test_mcp_workspace_binding(
     launched: list[list[str]] = []
     pin: dict[str, object] = {"ref": "tools:test", "release_verified": not development}
 
-    def image(_root: Path) -> str:
-        return str(pin["ref"])
+    def image(_root: Path, *, prefer_checkout: bool) -> tuple[str, Path | None]:
+        return str(pin["ref"]), (
+            module.resolve_source(_root, prefer_checkout=prefer_checkout) if development else None
+        )
 
     def user(*_args: object) -> str:
         return "1000:1000"

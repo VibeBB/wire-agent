@@ -19,6 +19,7 @@ IMAGE = "ghcr.io/vibebb/wire-tools"
 MANIFEST = "wire-tools-image.json"
 BUNDLE = "wire-tools-image.bundle.jsonl"
 MAX_BYTES = 1024 * 1024
+_MAX_BUNDLE_BYTES = 8 * MAX_BYTES
 _ATTESTATION = "application/vnd.dev.sigstore.bundle.v0.3+json"
 
 
@@ -73,7 +74,7 @@ def verify_development_image(gh: str, image: str, digest: str, signer_workflow: 
     if not isinstance(token, str):
         raise ValueError("invalid registry pull credential")
 
-    def fetch(path: str, media: str, expected: str | None = None) -> bytes:
+    def fetch(path: str, media: str, expected: str | None = None, limit: int = MAX_BYTES) -> bytes:
         if expected is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", expected):
             raise ValueError("invalid registry descriptor digest")
         request = Request(
@@ -81,8 +82,8 @@ def verify_development_image(gh: str, image: str, digest: str, signer_workflow: 
             headers={"Accept": media, "Authorization": f"Bearer {token}"},
         )
         with urlopen(request, timeout=30) as response:
-            data = response.read(MAX_BYTES + 1)
-        if not 0 < len(data) <= MAX_BYTES:
+            data = response.read(limit + 1)
+        if not 0 < len(data) <= limit:
             raise ValueError("invalid registry artifact size")
         if expected is not None and f"sha256:{hashlib.sha256(data).hexdigest()}" != expected:
             raise ValueError("registry artifact digest mismatch")
@@ -103,9 +104,15 @@ def verify_development_image(gh: str, image: str, digest: str, signer_workflow: 
         if manifest.get("subject", {}).get("digest") != digest:
             continue
         for layer in manifest["layers"]:
-            if layer.get("mediaType") == _ATTESTATION:
+            if (
+                layer.get("mediaType") == _ATTESTATION
+                and type(layer.get("size")) is int
+                and 0 < layer["size"] <= _MAX_BUNDLE_BYTES
+            ):
                 reference = layer["digest"]
-                data = fetch(f"blobs/{reference}", _ATTESTATION, reference)
+                data = fetch(f"blobs/{reference}", _ATTESTATION, reference, layer["size"])
+                if len(data) != layer["size"]:
+                    raise ValueError("registry artifact size mismatch")
                 bundles.append(json.dumps(json.loads(data)).encode())
         if len(bundles) > 16:
             raise ValueError("too many Wire image attestation bundles")

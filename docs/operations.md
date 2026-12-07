@@ -260,7 +260,9 @@ already has the image. This requires GitHub CLI and network access, but no
 GitHub login. Installations cannot select an image or source override.
 For an unreleased branch install, the operator may set
 `WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment. Only a 404 on the
-release manifest then permits using the bundled development digest. The
+release manifest then permits using the bundled development digest with the
+installed branch's Python source mounted read-only. Without that source the
+fallback refuses to run the older worker. The
 publisher attestation is mandatory even if `WIRE_VERIFY_ATTESTATION=off` and the
 image is already local. A missing bundle or invalid release still fails closed.
 

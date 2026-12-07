@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -92,12 +94,50 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
     monkeypatch.setattr(module, "_verify_attestation", verify)
     monkeypatch.setattr(module.subprocess, "run", inspect)
     if failure == "missing":
-        assert module._ensure_image(PLUGIN_ROOT).startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        image, source = module._ensure_image(PLUGIN_ROOT)
+        assert image.startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        assert source == PLUGIN_ROOT.parents[1] / "src"
         assert seen == ["verify", "inspect"]
     else:
         with pytest.raises(RuntimeError, match="cannot verify the signed Wire release pin"):
             module._ensure_image(PLUGIN_ROOT)
         assert seen == []
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_installed_branch_uses_only_the_cache_for_its_resolved_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, matches: bool
+) -> None:
+    launcher = _load_launcher()
+    plugin = tmp_path / ".openhands/plugins/installed/wire"
+    plugin.mkdir(parents=True)
+    (plugin.parent / ".installed.json").write_text(
+        json.dumps(
+            {"extensions": {"wire": {"resolved_ref": "a" * 40, "install_path": str(plugin)}}}
+        ),
+        encoding="utf-8",
+    )
+    repo = tmp_path / ".openhands/cache/extensions/wire-agent-test"
+    source = repo / "src"
+    (source / "wire").mkdir(parents=True)
+    (source / "wire/__init__.py").touch()
+    monkeypatch.setattr(launcher, "_homes", lambda: [tmp_path])
+
+    def which(_name: str) -> str:
+        return "/usr/bin/git"
+
+    def rev_parse(
+        argv: list[str], *_args: object, **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, ("a" if matches else "b") * 40 + "\n")
+
+    monkeypatch.setattr(launcher.shutil, "which", which)
+    monkeypatch.setattr(
+        launcher,
+        "_run_timed",
+        rev_parse,
+    )
+    assert launcher._installed_branch_source(plugin) == (source if matches else None)
 
 
 @pytest.mark.parametrize("verified", [True, False])
@@ -136,12 +176,64 @@ def test_development_lock_without_gh_login(monkeypatch: pytest.MonkeyPatch, veri
     monkeypatch.setattr(module.wire_release_image, "verify_development_image", offline)
     monkeypatch.setattr(module.subprocess, "run", inspect)
     if verified:
-        assert module._ensure_image(PLUGIN_ROOT).startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        assert module._ensure_image(PLUGIN_ROOT)[0].startswith("ghcr.io/vibebb/wire-tools@sha256:")
         assert events == ["verify", "inspect"]
     else:
         with pytest.raises(RuntimeError, match="public Wire development image attestation failed"):
             module._ensure_image(PLUGIN_ROOT)
         assert events == ["verify"]
+
+
+@pytest.mark.parametrize("has_provenance", [True, False])
+def test_public_verifier_skips_oversized_sibling_bundle(
+    monkeypatch: pytest.MonkeyPatch, has_provenance: bool
+) -> None:
+    release = _load_launcher().wire_release_image
+    pin = "sha256:" + "a" * 64
+    media = release._ATTESTATION
+    provenance = b" " * release.MAX_BYTES + b"{}"
+    provenance_digest = "sha256:" + hashlib.sha256(provenance).hexdigest()
+    layers = [{"mediaType": media, "size": len(provenance), "digest": provenance_digest}]
+    if not has_provenance:
+        layers.clear()
+    layers.append(
+        {"mediaType": media, "size": release._MAX_BUNDLE_BYTES + 1, "digest": "oversized"}
+    )
+    manifest = json.dumps({"subject": {"digest": pin}, "layers": layers}).encode()
+    digest = "sha256:" + hashlib.sha256(manifest).hexdigest()
+    index = json.dumps({"manifests": [{"artifactType": media, "digest": digest}]}).encode()
+    responses = {
+        "token": b'{"token":"test"}',
+        pin.replace(":", "-"): index,
+        digest: manifest,
+        provenance_digest: provenance,
+    }
+
+    def urlopen(request: Any, **_kwargs: object) -> io.BytesIO:
+        url = request if isinstance(request, str) else request.full_url
+        return io.BytesIO(responses[url.split("?")[0].rsplit("/", 1)[-1]])
+
+    verified: list[bool] = []
+
+    def verify(argv: list[str], **_kwargs: object) -> None:
+        assert argv[3] == f"oci://{release.IMAGE}@{pin}"
+        assert Path(argv[argv.index("--bundle") + 1]).read_bytes() == b"{}\n"
+        verified.append(True)
+
+    monkeypatch.setattr(release, "urlopen", urlopen)
+
+    def trusted_root(*_args: object, **_kwargs: object) -> bytes:
+        return b"trust-root"
+
+    monkeypatch.setattr(subprocess, "check_output", trusted_root)
+    monkeypatch.setattr(subprocess, "run", verify)
+    if has_provenance:
+        release.verify_development_image("gh", release.IMAGE, pin, "workflow")
+        assert verified == [True]
+    else:
+        with pytest.raises(ValueError, match="no public Wire image attestation bundle found"):
+            release.verify_development_image("gh", release.IMAGE, pin, "workflow")
+        assert not verified
 
 
 def test_docker_argv_transient_state_env() -> None:
@@ -339,14 +431,10 @@ def test_main_cli_argv_is_module_string(monkeypatch: pytest.MonkeyPatch) -> None
     def fake_execvp(file: str, args: list[str]) -> None:
         captured.append([file, *args])
 
-    def fake_ensure_image(_root: Path, *, pull: bool = True) -> str:
-        return "img@sha256:abc"
-
-    def fake_resolve_source(_root: Path) -> Path | None:
-        return None
+    def fake_ensure_image(_root: Path, *, pull: bool = True) -> tuple[str, Path | None]:
+        return "img@sha256:abc", None
 
     monkeypatch.setattr(module, "_ensure_image", fake_ensure_image)
-    monkeypatch.setattr(module, "resolve_source", fake_resolve_source)
     monkeypatch.setattr(os, "execvp", fake_execvp)
     monkeypatch.setattr(sys, "argv", ["wire_launcher.py", "check", "--extra"])
     assert module.main() == 0

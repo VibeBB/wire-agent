@@ -134,7 +134,8 @@ def _ensure_image(
         monkeypatch.setattr(module, "_docker", docker_path)
         if module._REPOSITORY == "VibeBB/wire-agent":
             monkeypatch.setattr(module, "_development_checkout", development_checkout)
-        return module._ensure_image(tmp_path, pull=pull, prewarm=prewarm)
+        result = module._ensure_image(tmp_path, pull=pull, prewarm=prewarm)
+        return result[0] if module._REPOSITORY == "VibeBB/wire-agent" else result
     if module._REPOSITORY == "VibeBB/dashboard-agent":
         return module._image_ready(pin, pull=pull, prewarm=prewarm)
     return module._ensure_image(pin, pull=pull, prewarm=prewarm)
@@ -174,10 +175,24 @@ def test_auto_skips_when_auth_fails(
 ) -> None:
     monkeypatch.setenv(launcher._VERIFY_ENV, "auto")
     calls = _runner(launcher, monkeypatch, auth_code=1)
+    verified: list[tuple[object, ...]] = []
+
+    def offline(*args: object) -> None:
+        verified.append(args)
+
+    if launcher._REPOSITORY == "VibeBB/wire-agent":
+        monkeypatch.setattr(
+            launcher.wire_release_image,
+            "verify_development_image",
+            offline,
+        )
     launcher._verify_attestation(_pin(launcher), override=False)
     assert calls[0][0] == ["/usr/bin/gh", "auth", "status"]
     assert calls[0][1]["timeout"] == launcher._GH_AUTH_TIMEOUT_S
-    assert "gh auth status failed" in capsys.readouterr().err
+    if launcher._REPOSITORY == "VibeBB/wire-agent":
+        assert len(verified) == 1
+    else:
+        assert "gh auth status failed" in capsys.readouterr().err
 
 
 def test_auto_skips_without_lock_attestation(
@@ -353,7 +368,7 @@ def test_installed_pin_is_verified_before_cached_image_inspection(
     monkeypatch.setattr(release.subprocess, "check_output", root)
     monkeypatch.setattr(release.subprocess, "run", run)
     if valid:
-        assert launcher._ensure_image(tmp_path) == f"{release.IMAGE}@{digest}"
+        assert launcher._ensure_image(tmp_path) == (f"{release.IMAGE}@{digest}", None)
         assert calls[-1][1:] == ["image", "inspect", f"{release.IMAGE}@{digest}"]
     else:
         with pytest.raises(RuntimeError, match="cannot verify the signed Wire release pin"):
