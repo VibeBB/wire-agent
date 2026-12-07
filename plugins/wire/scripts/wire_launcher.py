@@ -494,12 +494,13 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
 
 def _serve_mcp() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
+    source = resolve_source(plugin_root) if _development_checkout(plugin_root) else None
 
     def command(workspace: Path | None) -> list[str]:
         image = _ensure_image(plugin_root)
         return _docker_argv(
             image,
-            None,
+            source,
             ["python", *workspace_broker.worker_args(_MODULES["mcp_server"])],
             broker=True,
             workspace_path=workspace,
