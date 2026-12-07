@@ -182,6 +182,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPENHANDS_PROJECT_DIR: ${{ github.workspace }}
+          WIRE_DEVELOPMENT_CHECKOUT: "1"
         run: |
           set -euo pipefail
           launcher=plugins/wire/scripts/wire_launcher.py

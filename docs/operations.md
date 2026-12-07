@@ -1,5 +1,13 @@
 # Operations
 
+## AgentCanvas MCP workspace binding
+
+Every MCP tool call requires the absolute path of a workspace registered in
+`~/.openhands/workspaces.json`. The launcher rejects missing, unregistered,
+parent and symlink paths. The Docker worker binds only that workspace.
+This binding is not authenticated per conversation: the model can name any
+registered workspace. Do not register workspaces that this agent must not access.
+
 ## SBOM attestations
 
 `publish-wire-images.yml` generates and attests a package-level SPDX-2.3 SBOM
@@ -251,7 +259,8 @@ GitHub login. Installations fail closed if either release asset is missing
 or invalid; they cannot select an image or source override.
 
 `WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`
-only for development branch checkouts. The launcher checks the lock entry
+only for development checkouts. A detached development checkout must set
+`WIRE_DEVELOPMENT_CHECKOUT=1`. The launcher checks the lock entry
 and publisher workflow before inspecting or pulling the development image.
 `auto` prints one note and skips for an image override, missing attestation,
 missing `gh`, or failed `gh auth status`; once verification starts, failure

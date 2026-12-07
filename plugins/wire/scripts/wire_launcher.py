@@ -19,8 +19,9 @@ tools container (the image runs as the host uid and its baked-in home is
 not writable), and a redirected HOME must not blind the cache lookup.
 
 Installed copies verify the signed release pin and run the image's baked
-package. Development branch checkouts can use WIRE_TOOLS_IMAGE or the
-development lock. The launcher never falls back to a local build.
+package. Development checkouts can use WIRE_TOOLS_IMAGE or the development
+lock. A detached development checkout must opt in with
+WIRE_DEVELOPMENT_CHECKOUT=1. The launcher never falls back to a local build.
 
 Usage: mcp_server | prewarm | <wire cli args...>. Any argument other
 than mcp_server/prewarm is forwarded to `python -m wire.cli` inside the
@@ -44,6 +45,7 @@ from typing import Any, TypedDict, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wire_release_image
+import workspace_broker
 
 _MODULES = {
     "mcp_server": "wire.mcp_server",
@@ -305,6 +307,8 @@ def _development_checkout(plugin_root: Path) -> bool:
     repo = plugin_root.parent.parent
     if not (repo / ".git").exists() or not (repo / "docker/wire-tools.Dockerfile").is_file():
         return False
+    if os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") == "1":
+        return True
     git = shutil.which("git")
     if git is None:
         return False
@@ -422,7 +426,14 @@ def _container_user() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
 
-def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list[str]:
+def _docker_argv(
+    image: str,
+    source: Path | None,
+    inner_argv: list[str],
+    *,
+    broker: bool = False,
+    workspace_path: Path | None = None,
+) -> list[str]:
     workdir = os.environ.get("OPENHANDS_PROJECT_DIR") or os.getcwd()
     argv = [
         "docker",
@@ -438,14 +449,22 @@ def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list
         "no-new-privileges",
         "--user",
         _container_user(),
-        "-v",
-        f"{workdir}:{workdir}",
-        "-w",
-        workdir,
+        *(
+            workspace_broker.workspace_args(workspace_path)
+            if broker
+            else [
+                "-v",
+                f"{workdir}:{workdir}",
+                "-w",
+                workdir,
+            ]
+        ),
     ]
     if source is not None:
         argv += ["-v", f"{source}:{_CONTAINER_SRC}:ro", "-e", f"PYTHONPATH={_CONTAINER_SRC}"]
     for key, value in os.environ.items():
+        if broker and key == "OPENHANDS_PROJECT_DIR":
+            continue
         if key in _ENV_KEYS or any(key.startswith(p) for p in _ENV_PREFIXES):
             argv += ["-e", f"{key}={value}"]
     for key, value in _CONTAINER_ENV.items():
@@ -464,8 +483,26 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
     return 1
 
 
+def _serve_mcp() -> int:
+    plugin_root = Path(__file__).resolve().parents[1]
+
+    def command(workspace: Path | None) -> list[str]:
+        image = _ensure_image(plugin_root)
+        return _docker_argv(
+            image,
+            None,
+            ["python", *workspace_broker.worker_args(_MODULES["mcp_server"])],
+            broker=True,
+            workspace_path=workspace,
+        )
+
+    return workspace_broker.serve("wire", workspace_broker.plugin_version(plugin_root), command)
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "mcp_server":
+        return _serve_mcp()
     if not argv:
         print("usage: wire_launcher.py {mcp_server|prewarm|<wire cli args...>}", file=sys.stderr)
         return 2
