@@ -17,6 +17,10 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1] / "plugins" / "wire"
 LAUNCHER = PLUGIN_ROOT / "scripts" / "wire_launcher.py"
 
 
+def _development_checkout(_root: Path) -> bool:
+    return True
+
+
 def _load_launcher() -> ModuleType:
     spec = importlib.util.spec_from_file_location("wire_launcher_test", LAUNCHER)
     assert spec is not None and spec.loader is not None
@@ -108,6 +112,8 @@ def test_ensure_image_warn_mode_never_pulls(
     """pull=False must report failure without running docker pull."""
     monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
     module = _load_launcher()
+    monkeypatch.setattr(module, "_development_checkout", _development_checkout)
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
     # Point resolution at a pin whose image cannot exist locally.
     skill_dir = tmp_path / "skills" / "wire-workflow"
     skill_dir.mkdir(parents=True)
@@ -132,6 +138,8 @@ def test_inspect_timeout_fails_without_falling_through_to_pull(
     )
     module = _load_launcher()
     monkeypatch.setattr(module, "_docker", lambda: "docker")
+    monkeypatch.setattr(module, "_development_checkout", _development_checkout)
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
     calls: list[tuple[list[str], float | None]] = []
 
     def timeout_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -154,6 +162,8 @@ def test_pull_timeout_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     )
     module = _load_launcher()
     monkeypatch.setattr(module, "_docker", lambda: "docker")
+    monkeypatch.setattr(module, "_development_checkout", _development_checkout)
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
     calls: list[tuple[list[str], float | None]] = []
 
     def timeout_pull(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:

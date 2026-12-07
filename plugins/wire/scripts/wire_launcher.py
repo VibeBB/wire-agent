@@ -18,22 +18,16 @@ account's real home directory: callers sometimes override HOME for the
 tools container (the image runs as the host uid and its baked-in home is
 not writable), and a redirected HOME must not blind the cache lookup.
 
-Image resolution order (first hit wins):
-  1. $WIRE_TOOLS_IMAGE (full ref, e.g. ghcr.io/.../wire-tools@sha256:...)
-  2. <plugin>/tools-image.json or <plugin>/skills/*/tools-image.json or
-     repo-cache docker/image-digests.json
-     (image + digest, falling back to image + tag)
-  3. none resolvable, or the pinned ref cannot be pulled -> error
-     (docker-only: the launcher never falls back to a local build)
+Installed copies verify the signed release pin and run the image's baked
+package. Development branch checkouts can use WIRE_TOOLS_IMAGE or the
+development lock. The launcher never falls back to a local build.
 
 Usage: mcp_server | prewarm | <wire cli args...>. Any argument other
 than mcp_server/prewarm is forwarded to `python -m wire.cli` inside the
 container. When `--warn` is present (SessionStart doctor mode), a failed
 image resolution prints a warning and exits 0.
 
-Launcher-side verification uses WIRE_VERIFY_ATTESTATION=auto|require|off.
-It verifies lock provenance before pulls and on every prewarm; normal use
-does not re-verify an image that is already present locally.
+WIRE_VERIFY_ATTESTATION=auto|require|off only governs development locks.
 """
 
 from __future__ import annotations
@@ -47,6 +41,9 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any, TypedDict, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wire_release_image
 
 _MODULES = {
     "mcp_server": "wire.mcp_server",
@@ -304,6 +301,24 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         raise RuntimeError(f"attestation verification failed for {pin['image']}@{pin['digest']}")
 
 
+def _development_checkout(plugin_root: Path) -> bool:
+    repo = plugin_root.parent.parent
+    if not (repo / ".git").exists() or not (repo / "docker/wire-tools.Dockerfile").is_file():
+        return False
+    git = shutil.which("git")
+    if git is None:
+        return False
+    branch = _run_timed(
+        [git, "-C", str(repo), "symbolic-ref", "--quiet", "HEAD"],
+        "git symbolic-ref",
+        15,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return branch.returncode == 0
+
+
 def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> str:
     """Resolve the pinned tools image ref; fail when none is available.
 
@@ -321,24 +336,26 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             )
         raise RuntimeError(detail)
 
+    development = _development_checkout(plugin_root)
     override_ref = os.environ.get("WIRE_TOOLS_IMAGE")
-    if override_ref:
-        pin: ImagePin | None = {
-            "ref": override_ref,
-            "image": None,
-            "digest": None,
-            "attestation": None,
-        }
+    if not development:
+        if override_ref:
+            raise RuntimeError("WIRE_TOOLS_IMAGE is only supported in development checkouts")
+        try:
+            release = wire_release_image.resolve(plugin_root / ".plugin/plugin.json")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
+        ref = f"{wire_release_image.IMAGE}@{release.digest}"
     else:
-        pin = _image_from_lock(plugin_root)
-    if pin is None:
-        raise RuntimeError(
-            "no wire tools image resolvable: set WIRE_TOOLS_IMAGE or pin "
-            "image+digest in tools-image.json / docker/image-digests.json"
+        pin = (
+            ImagePin(ref=override_ref, image=None, digest=None, attestation=None)
+            if override_ref
+            else _image_from_lock(plugin_root)
         )
-    ref = pin["ref"]
-    if prewarm:
+        if pin is None:
+            raise RuntimeError("no development Wire tools image is pinned")
         _verify_attestation(pin, override=bool(override_ref))
+        ref = pin["ref"]
     try:
         inspect_result = subprocess.run(
             [docker, "image", "inspect", ref],
@@ -357,8 +374,6 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
         raise RuntimeError(
             f"wire tools image {ref} not pulled locally; run 'wire_launcher.py prewarm' to fetch it"
         )
-    if not prewarm:
-        _verify_attestation(pin, override=bool(override_ref))
     print(f"wire_launcher: pulling tools image {ref}", file=sys.stderr)
     try:
         pull_result = subprocess.run(
@@ -473,7 +488,7 @@ def main() -> int:
         print(f"wire_launcher: tools image ready: {image}")
         return 0
 
-    source = resolve_source(plugin_root)
+    source = resolve_source(plugin_root) if _development_checkout(plugin_root) else None
     if argv[0] in _MODULES:
         inner = ["python", "-m", _MODULES[argv[0]], *argv[1:]]
     else:

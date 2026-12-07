@@ -242,14 +242,21 @@ Split dependent changes into bottom-up stacked PRs.
 
 ## Launcher-side verification
 
-`WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`.
-Before pulling a lock-provided image, and on every `prewarm`, the launcher
-uses `gh attestation verify` with the lock entry and publisher workflow.
+API/tag installs and Release ZIP installs download the same per-version
+`wire-tools-image.json` and Sigstore bundle. The launcher verifies the
+manifest against the public Sigstore trust root, the Wire Release workflow,
+and the version's tag and commit before using the pin, even when Docker
+already has the image. This requires GitHub CLI and network access, but no
+GitHub login. Installations fail closed if either release asset is missing
+or invalid; they cannot select an image or source override.
+
+`WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`
+only for development branch checkouts. The launcher checks the lock entry
+and publisher workflow before inspecting or pulling the development image.
 `auto` prints one note and skips for an image override, missing attestation,
 missing `gh`, or failed `gh auth status`; once verification starts, failure
-or timeout prevents the pull. `require` makes skip conditions errors, while
-`off` never verifies. Ordinary invocations do not re-verify a locally
-present image, and `--warn` doctor paths never verify.
+or timeout prevents use of the image. `require` makes skip conditions errors,
+while `off` never verifies development locks. A `--warn` doctor does not pull.
 
 ## Container hardening
 
