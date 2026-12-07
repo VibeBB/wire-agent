@@ -11,7 +11,7 @@ import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from urllib.error import HTTPError
 
@@ -23,6 +23,10 @@ LAUNCHER = PLUGIN_ROOT / "scripts" / "wire_launcher.py"
 
 def _development_checkout(_root: Path) -> bool:
     return True
+
+
+def _installed_copy(_root: Path) -> bool:
+    return False
 
 
 def _load_launcher() -> ModuleType:
@@ -61,13 +65,10 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
 ) -> None:
     module = _load_launcher()
 
-    def installed(_root: Path) -> bool:
-        return False
-
     def which(_name: str) -> str:
         return "/usr/bin/gh"
 
-    monkeypatch.setattr(module, "_development_checkout", installed)
+    monkeypatch.setattr(module, "_development_checkout", _installed_copy)
     monkeypatch.setattr(module, "_docker", lambda: "docker")
     monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
     monkeypatch.setenv("WIRE_DEVELOPMENT_CHECKOUT", "0" if failure == "no_opt_in" else "1")
@@ -96,9 +97,13 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
         seen.append("inspect")
         return subprocess.CompletedProcess(command, 0)
 
+    def branch_source(root: Path) -> Path:
+        return root.parents[1] / "src"
+
     monkeypatch.setattr(module.shutil, "which", which)
     monkeypatch.setattr(module.wire_release_image, "_download", download)
     monkeypatch.setattr(module, "_verify_attestation", verify)
+    monkeypatch.setattr(module, "_installed_branch_source", branch_source)
     monkeypatch.setattr(module.subprocess, "run", inspect)
     if failure == "missing":
         image, source = module._ensure_image(PLUGIN_ROOT)
@@ -111,6 +116,92 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
         assert seen == []
 
 
+@pytest.mark.parametrize(
+    "state", ["missing", "trusted", "writable", "symlink", "unowned", "workspace"]
+)
+def test_mcp_development_marker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: str
+) -> None:
+    launcher = _load_launcher()
+    marker = tmp_path / "config/wire-development-checkout"
+    marker.parent.mkdir()
+    if state == "symlink":
+        target = tmp_path / "target"
+        target.touch()
+        marker.symlink_to(target)
+    elif state != "missing":
+        marker.touch(0o666 if state == "writable" else 0o644)
+        if state == "writable":
+            marker.chmod(0o666)
+    lstat = Path.lstat
+
+    def trusted_owner(path: Path) -> SimpleNamespace:
+        mode = lstat(path).st_mode if path == marker else 0o40755
+        return SimpleNamespace(st_mode=mode, st_uid=int(path == marker and state == "unowned"))
+
+    def registered(value: str) -> Path:
+        if state == "workspace" and value == str(marker.parent):
+            return marker.parent
+        raise launcher.workspace_broker.WorkspaceError("not registered")
+
+    monkeypatch.setattr(Path, "lstat", trusted_owner)
+    monkeypatch.setattr(launcher, "_MCP_DEVELOPMENT_MARKER", marker)
+    monkeypatch.setattr(launcher.workspace_broker, "registered_workspace", registered)
+    assert launcher._mcp_development_enabled() is (state == "trusted")
+
+
+@pytest.mark.parametrize("case", ["marker", "env_only", "wrong_source", "bad_attestation"])
+def test_installed_mcp_branch_opt_in_keeps_verification(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    launcher = _load_launcher()
+    source = PLUGIN_ROOT.parents[1] / "src"
+    seen: list[str] = []
+
+    def missing_release(_path: Path) -> None:
+        raise launcher.wire_release_image.ReleaseManifestUnavailable("no release")
+
+    def resolve_branch(_path: Path) -> Path | None:
+        seen.append("ref")
+        return None if case == "wrong_source" else source
+
+    def verify(pin: dict[str, Any], *, override: bool, required: bool) -> None:
+        assert pin["digest"].startswith("sha256:")
+        assert required and not override
+        seen.append("verify")
+        if case == "bad_attestation":
+            raise RuntimeError("attestation failed")
+
+    def inspect(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append("inspect")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(launcher, "_docker", lambda: "docker")
+    monkeypatch.setattr(launcher, "_development_checkout", _installed_copy)
+    monkeypatch.setattr(launcher.wire_release_image, "resolve", missing_release)
+    monkeypatch.setattr(launcher, "_mcp_development_enabled", lambda: case != "env_only")
+    monkeypatch.setattr(launcher, "_installed_branch_source", resolve_branch)
+    monkeypatch.setattr(launcher, "_verify_attestation", verify)
+    monkeypatch.setattr(launcher.subprocess, "run", inspect)
+    monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
+    monkeypatch.setenv("WIRE_DEVELOPMENT_CHECKOUT", "1" if case == "env_only" else "0")
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
+    if case == "marker":
+        ref, resolved = launcher._ensure_image(PLUGIN_ROOT, mcp=True)
+        assert ref.startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        assert resolved == source
+        assert seen == ["ref", "verify", "inspect"]
+    else:
+        message, expected = {
+            "env_only": ("cannot verify the signed Wire release pin", []),
+            "wrong_source": ("requires the installed branch source", ["ref"]),
+            "bad_attestation": ("attestation failed", ["ref", "verify"]),
+        }[case]
+        with pytest.raises(RuntimeError, match=message):
+            launcher._ensure_image(PLUGIN_ROOT, mcp=True)
+        assert seen == expected
+
+
 @pytest.mark.parametrize("state_name", [".openhands", "custom state"])
 @pytest.mark.parametrize("matches", [True, False])
 def test_installed_branch_uses_only_the_cache_for_its_resolved_commit(
@@ -120,6 +211,9 @@ def test_installed_branch_uses_only_the_cache_for_its_resolved_commit(
     state = tmp_path / state_name
     plugin = state / "plugins/installed/wire"
     plugin.mkdir(parents=True)
+    neighboring_source = state / "src/wire"
+    neighboring_source.mkdir(parents=True)
+    (neighboring_source / "__init__.py").touch()
     (plugin.parent / ".installed.json").write_text(
         json.dumps(
             {"extensions": {"wire": {"resolved_ref": "a" * 40, "install_path": str(plugin)}}}

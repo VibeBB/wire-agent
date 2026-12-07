@@ -38,6 +38,7 @@ import json
 import os
 import pwd
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -60,6 +61,7 @@ _ATTEST_TIMEOUT_S = 120
 _GH_AUTH_TIMEOUT_S = 15
 _DOCKER_INFO_TIMEOUT_S = 10
 _VERIFY_ENV = "WIRE_VERIFY_ATTESTATION"
+_MCP_DEVELOPMENT_MARKER = Path("/etc/vibebb/wire-development-checkout")
 _REPOSITORY = "VibeBB/wire-agent"
 _PUBLISH_FILE = ".github/workflows/publish-wire-images.yml"
 
@@ -334,10 +336,25 @@ def _development_checkout(plugin_root: Path) -> bool:
     return branch.returncode == 0
 
 
+def _mcp_development_enabled() -> bool:
+    marker = _MCP_DEVELOPMENT_MARKER
+    try:
+        info = marker.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            return False
+        for directory in marker.parents:
+            info = directory.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                return False
+            with contextlib.suppress(workspace_broker.WorkspaceError):
+                workspace_broker.registered_workspace(str(directory))
+                return False
+    except OSError:
+        return False
+    return True
+
+
 def _installed_branch_source(plugin_root: Path) -> Path | None:
-    source = plugin_root.parents[1] / "src"
-    if (source / "wire" / "__init__.py").is_file():
-        return source
     git = shutil.which("git")
     if git is None:
         return None
@@ -368,7 +385,7 @@ def _installed_branch_source(plugin_root: Path) -> Path | None:
 
 
 def _ensure_image(
-    plugin_root: Path, *, pull: bool = True, prewarm: bool = False, prefer_checkout: bool = False
+    plugin_root: Path, *, pull: bool = True, prewarm: bool = False, mcp: bool = False
 ) -> tuple[str, Path | None]:
     """Resolve the pinned tools image ref; fail when none is available.
 
@@ -395,7 +412,12 @@ def _ensure_image(
         try:
             release = wire_release_image.resolve(plugin_root / ".plugin/plugin.json")
         except wire_release_image.ReleaseManifestUnavailable as exc:
-            if os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") != "1":
+            opted_in = (
+                _mcp_development_enabled()
+                if mcp
+                else os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") == "1"
+            )
+            if not opted_in:
                 raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
             pin = _lock_entry_ref(plugin_root / "skills/wire-workflow/tools-image.json", None)
             if pin is None or pin["image"] != wire_release_image.IMAGE:
@@ -421,7 +443,7 @@ def _ensure_image(
             raise RuntimeError("no development Wire tools image is pinned")
         _verify_attestation(pin, override=bool(override_ref))
         ref = pin["ref"]
-        source = resolve_source(plugin_root, prefer_checkout=prefer_checkout)
+        source = resolve_source(plugin_root, prefer_checkout=mcp)
     try:
         inspect_result = subprocess.run(
             [docker, "image", "inspect", ref],
@@ -549,7 +571,7 @@ def _serve_mcp() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
 
     def command(workspace: Path | None) -> list[str]:
-        image, source = _ensure_image(plugin_root, prefer_checkout=True)
+        image, source = _ensure_image(plugin_root, mcp=True)
         return _docker_argv(
             image,
             source,

@@ -261,13 +261,26 @@ manifest against the public Sigstore trust root, the Wire Release workflow,
 and the version's tag and commit before using the pin, even when Docker
 already has the image. This requires GitHub CLI and network access, but no
 GitHub login. Installations cannot select an image or source override.
-For an unreleased branch install, the operator may set
-`WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment. Only a 404 on the
-release manifest then permits using the bundled development digest with the
-installed branch's Python source mounted read-only. Without that source the
-fallback refuses to run the older worker. The
-publisher attestation is mandatory even if `WIRE_VERIFY_ATTESTATION=off` and the
-image is already local. A missing bundle or invalid release still fails closed.
+For an unreleased branch install, opt into MCP fallback from a trusted host
+administrator shell (not from an agent conversation):
+
+```sh
+sudo install -d -o root -g root -m 0755 /etc/vibebb
+sudo install -o root -g root -m 0644 /dev/null /etc/vibebb/wire-development-checkout
+```
+
+Keep this directory outside all registered workspaces. The launcher accepts
+only a regular, root-owned marker under root-owned directories, with no
+symlinks or group/other write permissions. It does not use MCP environment
+interpolation for the opt-in. To disable fallback, remove the marker and
+restart the MCP conversation. For CLI commands, continue to set
+`WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment instead.
+
+Only a 404 on the release manifest permits the fallback. The launcher
+requires the bundled digest, a cached checkout matching the installed
+revision, and a valid publisher attestation before using even a cached
+image. The matching Python source is mounted read-only. An invalid release
+or missing bundle fails closed.
 
 `WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`
 only for development checkouts. A detached development checkout must set
