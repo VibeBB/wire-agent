@@ -304,15 +304,16 @@ def test_launcher_resolves() -> None:
     launcher = PLUGIN_ROOT / "scripts" / "wire_launcher.py"
     env = _hook_env()
     env["WIRE_SRC"] = str(PLUGIN_ROOT.parent.parent / "src")
+    env["WIRE_DEVELOPMENT_CHECKOUT"] = "1"
     proc = subprocess.run(
-        [sys.executable, str(launcher), "doctor"],
+        [sys.executable, str(launcher), "doctor", "--warn"],
         capture_output=True,
         text=True,
         env=env,
         check=False,
     )
-    # doctor verdict is pass/fail JSON or a resolution error; must be JSON
-    assert proc.stdout.strip().startswith("{")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["verdict"] in {"pass", "fail"}
 
 
 def _safety_rail_rc(command: str) -> int:

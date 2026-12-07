@@ -44,7 +44,11 @@ def test_mcp_workspace_binding(
     monkeypatch.setattr(sys, "path", [str(scripts), *sys.path])
     module: ModuleType = importlib.import_module("wire_launcher")
     development = selection in {"development_source", "checkout_source"}
-    monkeypatch.setattr(module, "_development_checkout", lambda _root: development)
+
+    def _development_checkout(_root: Path) -> bool:
+        return development
+
+    monkeypatch.setattr(module, "_development_checkout", _development_checkout)
     checkout = tmp_path / "checkout"
     if selection == "checkout_source":
         plugin = checkout / "plugins/wire"
