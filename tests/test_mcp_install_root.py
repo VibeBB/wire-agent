@@ -1,3 +1,5 @@
+import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -5,10 +7,16 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("override", ["unset", "invalid", "valid"])
-def test_mcp_plugin_root_precedence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: str
-) -> None:
+def test_mcp_config_uses_only_the_sdk_root_placeholder() -> None:
+    config = Path(__file__).resolve().parents[1] / "plugins/wire/.mcp.json"
+    placeholders = set(re.findall(r"\$\{[^}]+\}", config.read_text(encoding="utf-8")))
+    assert placeholders == {"${SKILL_ROOT}"}
+    servers = json.loads(config.read_text(encoding="utf-8"))["mcpServers"]
+    for server in servers.values():
+        assert server["args"][-1] == "${SKILL_ROOT}"
+
+
+def test_mcp_loads_the_sdk_selected_installation(tmp_path: Path) -> None:
     sdk = pytest.importorskip("openhands.sdk.plugin")
     source = Path(__file__).resolve().parents[1] / "plugins/wire"
     installed = tmp_path / "custom state" / "plugins/installed/wire"
@@ -17,18 +25,6 @@ def test_mcp_plugin_root_precedence(
     shutil.copytree(source / ".plugin", installed / ".plugin")
     shutil.copyfile(source / ".mcp.json", installed / ".mcp.json")
     (scripts / "wire_launcher.py").write_text("import sys\nprint(sys.argv[1])\n", encoding="utf-8")
-
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("WIRE_PLUGIN_ROOT", raising=False)
-    if override != "unset":
-        override_root = tmp_path / "operator checkout"
-        monkeypatch.setenv("WIRE_PLUGIN_ROOT", str(override_root))
-        override_scripts = override_root / "scripts"
-        override_scripts.mkdir(parents=True)
-        if override == "valid":
-            (override_scripts / "wire_launcher.py").write_text(
-                "import sys\nprint('override:' + sys.argv[1])\n", encoding="utf-8"
-            )
 
     servers = sdk.Plugin.load(installed).mcp_config
     assert set(servers) == {"wire"}
@@ -43,5 +39,4 @@ def test_mcp_plugin_root_precedence(
             check=True,
             timeout=10,
         )
-        mode = "mcp_server"
-        assert result.stdout.strip() == (f"override:{mode}" if override == "valid" else mode)
+        assert result.stdout.strip() == "mcp_server"
