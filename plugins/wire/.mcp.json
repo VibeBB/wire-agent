@@ -1,6 +1,11 @@
 {
   "mcpServers": {
     "wire": {
+      "env": {
+        "OH_PERSISTENCE_DIR": "${OH_PERSISTENCE_DIR:-}",
+        "WIRE_DEVELOPMENT_CHECKOUT": "${WIRE_DEVELOPMENT_CHECKOUT:-0}",
+        "WIRE_VERIFY_ATTESTATION": "${WIRE_VERIFY_ATTESTATION:-auto}"
+      },
       "command": "sh",
       "args": [
         "-c",
