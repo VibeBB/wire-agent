@@ -95,11 +95,13 @@ def _homes() -> list[Path]:
     return homes
 
 
-def _candidates(plugin_root: Path) -> list[Path]:
+def _candidates(plugin_root: Path, *, prefer_checkout: bool = False) -> list[Path]:
     candidates: list[Path] = []
     env_src = os.environ.get("WIRE_SRC")
     if env_src:
         candidates.append(Path(env_src))
+    if prefer_checkout:
+        candidates.append(plugin_root.parents[1] / "src")
     for home in _homes():
         cache = home / ".openhands" / "cache" / "extensions"
         try:
@@ -118,8 +120,8 @@ def _candidates(plugin_root: Path) -> list[Path]:
     return candidates
 
 
-def resolve_source(plugin_root: Path) -> Path | None:
-    for candidate in _candidates(plugin_root):
+def resolve_source(plugin_root: Path, *, prefer_checkout: bool = False) -> Path | None:
+    for candidate in _candidates(plugin_root, prefer_checkout=prefer_checkout):
         try:
             if (candidate / "wire" / "__init__.py").is_file():
                 return candidate.resolve()
@@ -503,7 +505,11 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
 
 def _serve_mcp() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
-    source = resolve_source(plugin_root) if _development_checkout(plugin_root) else None
+    source = (
+        resolve_source(plugin_root, prefer_checkout=True)
+        if _development_checkout(plugin_root)
+        else None
+    )
 
     def command(workspace: Path | None) -> list[str]:
         image = _ensure_image(plugin_root)
