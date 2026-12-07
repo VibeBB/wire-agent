@@ -271,8 +271,9 @@ sudo install -o root -g root -m 0644 /dev/null /etc/vibebb/wire-development-chec
 
 Keep this directory outside all registered workspaces. The launcher accepts
 only a regular, root-owned marker under root-owned directories, with no
-symlinks or group/other write permissions. It does not use MCP environment
-interpolation for the opt-in. To disable fallback, remove the marker and
+group/other write permissions. The operating system's `/etc` alias is
+resolved, but the marker and `vibebb` directory cannot be symlinks. The
+opt-in does not use MCP environment interpolation. To disable it, remove the marker and
 restart the MCP conversation. For CLI commands, continue to set
 `WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment instead.
 

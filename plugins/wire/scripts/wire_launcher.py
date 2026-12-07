@@ -339,6 +339,10 @@ def _development_checkout(plugin_root: Path) -> bool:
 def _mcp_development_enabled() -> bool:
     marker = _MCP_DEVELOPMENT_MARKER
     try:
+        system_config = marker.parents[1]
+        if system_config.lstat().st_uid != 0:
+            return False
+        marker = system_config.resolve(strict=True) / marker.relative_to(system_config)
         info = marker.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             return False
@@ -349,7 +353,7 @@ def _mcp_development_enabled() -> bool:
             with contextlib.suppress(workspace_broker.WorkspaceError):
                 workspace_broker.registered_workspace(str(directory))
                 return False
-    except OSError:
+    except (OSError, RuntimeError):
         return False
     return True
 

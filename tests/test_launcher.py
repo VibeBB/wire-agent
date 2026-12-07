@@ -117,26 +117,52 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
 
 
 @pytest.mark.parametrize(
-    "state", ["missing", "trusted", "writable", "symlink", "unowned", "workspace"]
+    "state",
+    [
+        "missing",
+        "trusted",
+        "writable",
+        "symlink",
+        "unowned",
+        "workspace",
+        "etc_symlink",
+        "etc_target_writable",
+        "config_symlink",
+    ],
 )
 def test_mcp_development_marker(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: str
 ) -> None:
     launcher = _load_launcher()
-    marker = tmp_path / "config/wire-development-checkout"
-    marker.parent.mkdir()
+    tmp_path = tmp_path.resolve()
+    etc = tmp_path / "etc"
+    physical_etc = etc
+    if state.startswith("etc_"):
+        physical_etc = tmp_path / "private/etc"
+        physical_etc.mkdir(parents=True)
+        etc.symlink_to(physical_etc, target_is_directory=True)
+    marker = physical_etc / "vibebb/wire-development-checkout"
+    if state == "config_symlink":
+        target_dir = tmp_path / "other-config"
+        target_dir.mkdir()
+        physical_etc.mkdir()
+        marker.parent.symlink_to(target_dir, target_is_directory=True)
+    else:
+        marker.parent.mkdir(parents=True)
     if state == "symlink":
         target = tmp_path / "target"
         target.touch()
         marker.symlink_to(target)
     elif state != "missing":
-        marker.touch(0o666 if state == "writable" else 0o644)
+        marker.touch()
         if state == "writable":
             marker.chmod(0o666)
     lstat = Path.lstat
 
     def trusted_owner(path: Path) -> SimpleNamespace:
-        mode = lstat(path).st_mode if path == marker else 0o40755
+        mode = lstat(path).st_mode if tmp_path in path.parents else 0o40755
+        if path == physical_etc and state == "etc_target_writable":
+            mode |= 0o002
         return SimpleNamespace(st_mode=mode, st_uid=int(path == marker and state == "unowned"))
 
     def registered(value: str) -> Path:
@@ -145,9 +171,9 @@ def test_mcp_development_marker(
         raise launcher.workspace_broker.WorkspaceError("not registered")
 
     monkeypatch.setattr(Path, "lstat", trusted_owner)
-    monkeypatch.setattr(launcher, "_MCP_DEVELOPMENT_MARKER", marker)
+    monkeypatch.setattr(launcher, "_MCP_DEVELOPMENT_MARKER", etc / marker.relative_to(physical_etc))
     monkeypatch.setattr(launcher.workspace_broker, "registered_workspace", registered)
-    assert launcher._mcp_development_enabled() is (state == "trusted")
+    assert launcher._mcp_development_enabled() is (state in {"trusted", "etc_symlink"})
 
 
 @pytest.mark.parametrize("case", ["marker", "env_only", "wrong_source", "bad_attestation"])
