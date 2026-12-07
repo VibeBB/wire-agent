@@ -2,14 +2,13 @@
   "mcpServers": {
     "wire": {
       "env": {
-        "OH_PERSISTENCE_DIR": "${OH_PERSISTENCE_DIR:-}",
         "WIRE_DEVELOPMENT_CHECKOUT": "${WIRE_DEVELOPMENT_CHECKOUT:-0}",
         "WIRE_VERIFY_ATTESTATION": "${WIRE_VERIFY_ATTESTATION:-auto}"
       },
       "command": "sh",
       "args": [
         "-c",
-        "p=$(for c in  \"${WIRE_PLUGIN_ROOT:-}\" \"${PLUGIN_ROOT:-}\" \"${OPENHANDS_PROJECT_DIR:-.}/plugins/wire\" \"${HOME:-}/.agents/plugins/wire\" \"${HOME:-}/.openhands/plugins/installed/wire\" \"${HOME:-}/plugins/installed/wire\" \"${OH_PERSISTENCE_DIR:-/nonexistent}/plugins/installed/wire\"; do [ -f \"$c/scripts/wire_launcher.py\" ] && printf %s \"$c\" && break; done); [ -n \"$p\" ] || { echo \"wire plugin root unresolved\" >&2; exit 2; }; exec python3 \"$p/scripts/wire_launcher.py\" mcp_server"
+        "p=$(for c in  \"${WIRE_PLUGIN_ROOT:-}\" \"${PLUGIN_ROOT:-}\" \"${OPENHANDS_PROJECT_DIR:-.}/plugins/wire\" \"${HOME:-}/.agents/plugins/wire\" \"${HOME:-}/.openhands/plugins/installed/wire\" \"${HOME:-}/plugins/installed/wire\"; do [ -f \"$c/scripts/wire_launcher.py\" ] && printf %s \"$c\" && break; done); [ -n \"$p\" ] || { echo \"wire plugin root unresolved\" >&2; exit 2; }; exec python3 \"$p/scripts/wire_launcher.py\" mcp_server"
       ]
     }
   }
