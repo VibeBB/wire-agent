@@ -349,21 +349,21 @@ def _installed_branch_source(plugin_root: Path) -> Path | None:
             return None
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    for home in _homes():
-        for repo in (home / ".openhands/cache/extensions").glob("wire-agent-*"):
-            source = repo / "src"
-            if not (source / "wire" / "__init__.py").is_file():
-                continue
-            head = _run_timed(
-                [git, "-C", str(repo), "rev-parse", "HEAD"],
-                "git rev-parse",
-                15,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if head.returncode == 0 and head.stdout.strip() == commit:
-                return source
+    cache = plugin_root.parents[2] / "cache" / "extensions"
+    for repo in cache.glob("wire-agent-*"):
+        source = repo / "src"
+        if not (source / "wire" / "__init__.py").is_file():
+            continue
+        head = _run_timed(
+            [git, "-C", str(repo), "rev-parse", "HEAD"],
+            "git rev-parse",
+            15,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if head.returncode == 0 and head.stdout.strip() == commit:
+            return source
     return None
 
 

@@ -9,9 +9,11 @@ import json
 import os
 import subprocess
 import sys
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 
@@ -58,18 +60,23 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     module = _load_launcher()
-    monkeypatch.setattr(module, "_development_checkout", lambda _root: False)
+
+    def installed(_root: Path) -> bool:
+        return False
+
+    def which(_name: str) -> str:
+        return "/usr/bin/gh"
+
+    monkeypatch.setattr(module, "_development_checkout", installed)
     monkeypatch.setattr(module, "_docker", lambda: "docker")
     monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
     monkeypatch.setenv("WIRE_DEVELOPMENT_CHECKOUT", "0" if failure == "no_opt_in" else "1")
     monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
-    seen = []
+    seen: list[str] = []
 
     def download(_tag: str, asset: str) -> bytes:
         if failure == "invalid":
             return b"{}"
-        from urllib.error import HTTPError
-
         if failure == "bundle" and asset == module.wire_release_image.MANIFEST:
             return json.dumps(
                 {
@@ -79,7 +86,7 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
                     "commit": "a" * 40,
                 }
             ).encode()
-        raise HTTPError("https://example.test", 404, "missing", {}, None)
+        raise HTTPError("https://example.test", 404, "missing", Message(), None)
 
     def verify(pin: dict[str, Any], *, override: bool, required: bool = False) -> None:
         assert not override and required and pin["digest"]
@@ -89,7 +96,7 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
         seen.append("inspect")
         return subprocess.CompletedProcess(command, 0)
 
-    monkeypatch.setattr(module.shutil, "which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr(module.shutil, "which", which)
     monkeypatch.setattr(module.wire_release_image, "_download", download)
     monkeypatch.setattr(module, "_verify_attestation", verify)
     monkeypatch.setattr(module.subprocess, "run", inspect)
@@ -104,12 +111,14 @@ def test_installed_branch_only_falls_back_on_missing_manifest(
         assert seen == []
 
 
+@pytest.mark.parametrize("state_name", [".openhands", "custom state"])
 @pytest.mark.parametrize("matches", [True, False])
 def test_installed_branch_uses_only_the_cache_for_its_resolved_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, matches: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, matches: bool, state_name: str
 ) -> None:
     launcher = _load_launcher()
-    plugin = tmp_path / ".openhands/plugins/installed/wire"
+    state = tmp_path / state_name
+    plugin = state / "plugins/installed/wire"
     plugin.mkdir(parents=True)
     (plugin.parent / ".installed.json").write_text(
         json.dumps(
@@ -117,11 +126,12 @@ def test_installed_branch_uses_only_the_cache_for_its_resolved_commit(
         ),
         encoding="utf-8",
     )
-    repo = tmp_path / ".openhands/cache/extensions/wire-agent-test"
+    repo = state / "cache/extensions/wire-agent-test"
     source = repo / "src"
     (source / "wire").mkdir(parents=True)
     (source / "wire/__init__.py").touch()
-    monkeypatch.setattr(launcher, "_homes", lambda: [tmp_path])
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("OH_PERSISTENCE_DIR", raising=False)
 
     def which(_name: str) -> str:
         return "/usr/bin/git"
