@@ -263,8 +263,10 @@ only for development checkouts. A detached development checkout must set
 `WIRE_DEVELOPMENT_CHECKOUT=1`. The launcher checks the lock entry
 and publisher workflow before inspecting or pulling the development image.
 `auto` prints one note and skips for an image override, missing attestation,
-missing `gh`, or failed `gh auth status`; once verification starts, failure
-or timeout prevents use of the image. `require` makes skip conditions errors,
+or missing `gh`. When GitHub login is unavailable, the launcher obtains the
+public Sigstore bundle from GHCR and verifies it against the pinned digest,
+repository, and publisher; a verification failure or timeout prevents use of
+the image. `require` makes skip conditions errors,
 while `off` never verifies development locks. A `--warn` doctor does not pull.
 
 ## Container hardening

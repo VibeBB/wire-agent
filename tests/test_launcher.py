@@ -51,6 +51,50 @@ def test_plugin_image_pin_matches_docker_lock() -> None:
     assert pinned["digest"] == locked["digest"]
 
 
+@pytest.mark.parametrize("verified", [True, False])
+def test_development_lock_without_gh_login(monkeypatch: pytest.MonkeyPatch, verified: bool) -> None:
+    module = _load_launcher()
+    monkeypatch.setattr(module, "_development_checkout", _development_checkout)
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "require")
+    monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
+    monkeypatch.setattr(module, "_docker", lambda: "docker")
+    events: list[str] = []
+
+    def which(_name: str) -> str:
+        return "/usr/bin/gh"
+
+    def no_login(
+        command: list[str], *args: object, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        assert command == ["/usr/bin/gh", "auth", "status"]
+        return subprocess.CompletedProcess(command, 1)
+
+    def offline(gh: str, image: str, digest: str, workflow: str) -> None:
+        events.append("verify")
+        assert gh == "/usr/bin/gh"
+        assert image == "ghcr.io/vibebb/wire-tools" and digest.startswith("sha256:")
+        assert workflow == "VibeBB/wire-agent/.github/workflows/publish-wire-images.yml"
+        if not verified:
+            raise ValueError("invalid bundle")
+
+    def inspect(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        events.append("inspect")
+        assert command[:3] == ["docker", "image", "inspect"]
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(module, "_run_timed", no_login)
+    monkeypatch.setattr(module.shutil, "which", which)
+    monkeypatch.setattr(module.wire_release_image, "verify_development_image", offline)
+    monkeypatch.setattr(module.subprocess, "run", inspect)
+    if verified:
+        assert module._ensure_image(PLUGIN_ROOT).startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        assert events == ["verify", "inspect"]
+    else:
+        with pytest.raises(RuntimeError, match="public Wire development image attestation failed"):
+            module._ensure_image(PLUGIN_ROOT)
+        assert events == ["verify"]
+
+
 def test_docker_argv_transient_state_env() -> None:
     """HOME/XDG point at /tmp inside the container (host HOME is unwritable)."""
     module = _load_launcher()

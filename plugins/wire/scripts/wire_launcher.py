@@ -275,6 +275,15 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         else:
             if auth.returncode != 0:
                 reason = "gh auth status failed"
+    if reason == "gh auth status failed":
+        assert gh is not None and pin["image"] is not None and pin["digest"] is not None
+        try:
+            wire_release_image.verify_development_image(
+                gh, pin["image"], pin["digest"], f"{_REPOSITORY}/{_PUBLISH_FILE}"
+            )
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError("public Wire development image attestation failed") from exc
+        return
     if reason is not None:
         if mode == "require":
             raise RuntimeError(f"attestation verification required but {reason}")

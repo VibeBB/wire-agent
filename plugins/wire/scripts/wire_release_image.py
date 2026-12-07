@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import NamedTuple, cast
-from urllib.request import urlopen
+from typing import Any, NamedTuple, cast
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 REPOSITORY = "VibeBB/wire-agent"
 IMAGE = "ghcr.io/vibebb/wire-tools"
 MANIFEST = "wire-tools-image.json"
 BUNDLE = "wire-tools-image.bundle.jsonl"
 MAX_BYTES = 1024 * 1024
+_ATTESTATION = "application/vnd.dev.sigstore.bundle.v0.3+json"
 
 
 class ReleaseImage(NamedTuple):
@@ -52,6 +55,86 @@ def _manifest(data: bytes, tag: str) -> ReleaseImage:
     ):
         raise ValueError("invalid Wire release manifest")
     return ReleaseImage(digest, commit)
+
+
+def verify_development_image(gh: str, image: str, digest: str, signer_workflow: str) -> None:
+    if image != IMAGE or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError("invalid Wire development image pin")
+    host, _, package = IMAGE.partition("/")
+    base = f"https://{host}"
+    query = urlencode({"service": host, "scope": f"repository:{package}:pull"})
+    with urlopen(f"{base}/token?{query}", timeout=15) as response:
+        token: object = json.loads(response.read(MAX_BYTES + 1))["token"]
+    if not isinstance(token, str):
+        raise ValueError("invalid registry pull credential")
+
+    def fetch(path: str, media: str, expected: str | None = None) -> bytes:
+        if expected is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", expected):
+            raise ValueError("invalid registry descriptor digest")
+        request = Request(
+            f"{base}/v2/{package}/{path}",
+            headers={"Accept": media, "Authorization": f"Bearer {token}"},
+        )
+        with urlopen(request, timeout=30) as response:
+            data = response.read(MAX_BYTES + 1)
+        if not 0 < len(data) <= MAX_BYTES:
+            raise ValueError("invalid registry artifact size")
+        if expected is not None and f"sha256:{hashlib.sha256(data).hexdigest()}" != expected:
+            raise ValueError("registry artifact digest mismatch")
+        return data
+
+    referrers = digest.replace(":", "-")
+    index: dict[str, Any] = json.loads(
+        fetch(f"manifests/{referrers}", "application/vnd.oci.image.index.v1+json")
+    )
+    bundles: list[bytes] = []
+    for descriptor in index["manifests"]:
+        if descriptor.get("artifactType") != _ATTESTATION:
+            continue
+        reference: str = descriptor["digest"]
+        manifest: dict[str, Any] = json.loads(
+            fetch(f"manifests/{reference}", "application/vnd.oci.image.manifest.v1+json", reference)
+        )
+        if manifest.get("subject", {}).get("digest") != digest:
+            continue
+        for layer in manifest["layers"]:
+            if layer.get("mediaType") == _ATTESTATION:
+                reference = layer["digest"]
+                data = fetch(f"blobs/{reference}", _ATTESTATION, reference)
+                bundles.append(json.dumps(json.loads(data)).encode())
+        if len(bundles) > 16:
+            raise ValueError("too many Wire image attestation bundles")
+    if not bundles:
+        raise ValueError("no public Wire image attestation bundle found")
+
+    with tempfile.TemporaryDirectory(prefix="wire-development-") as temporary:
+        bundle, root = (Path(temporary) / name for name in (BUNDLE, "trusted-root.jsonl"))
+        bundle.write_bytes(b"\n".join(bundles) + b"\n")
+        root.write_bytes(subprocess.check_output([gh, "attestation", "trusted-root"], timeout=120))
+        subprocess.run(
+            [
+                gh,
+                "attestation",
+                "verify",
+                f"oci://{image}@{digest}",
+                "--bundle",
+                str(bundle),
+                "--custom-trusted-root",
+                str(root),
+                "--repo",
+                REPOSITORY,
+                "--signer-workflow",
+                signer_workflow,
+                "--source-ref",
+                "refs/heads/main",
+                "--deny-self-hosted-runners",
+                "--predicate-type",
+                "https://slsa.dev/provenance/v1",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=120,
+        )
 
 
 def resolve(plugin_json: Path) -> ReleaseImage:
