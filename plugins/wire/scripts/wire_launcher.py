@@ -246,8 +246,8 @@ def _run_timed(
         raise RuntimeError(f"{operation} timed out after {timeout}s") from exc
 
 
-def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
-    mode = _attestation_mode()
+def _verify_attestation(pin: ImagePin, *, override: bool, required: bool = False) -> None:
+    mode = "require" if required else _attestation_mode()
     if mode == "off":
         return
     reason: str | None = None
@@ -356,9 +356,18 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             raise RuntimeError("WIRE_TOOLS_IMAGE is only supported in development checkouts")
         try:
             release = wire_release_image.resolve(plugin_root / ".plugin/plugin.json")
+        except wire_release_image.ReleaseManifestUnavailable as exc:
+            if os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") != "1":
+                raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
+            pin = _lock_entry_ref(plugin_root / "skills/wire-workflow/tools-image.json", None)
+            if pin is None or pin["image"] != wire_release_image.IMAGE:
+                raise RuntimeError("no bundled Wire development digest is pinned") from exc
+            _verify_attestation(pin, override=False, required=True)
+            ref = pin["ref"]
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
-        ref = f"{wire_release_image.IMAGE}@{release.digest}"
+        else:
+            ref = f"{wire_release_image.IMAGE}@{release.digest}"
     else:
         pin = (
             ImagePin(ref=override_ref, image=None, digest=None, attestation=None)

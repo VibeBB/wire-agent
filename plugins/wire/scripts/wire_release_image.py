@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any, NamedTuple, cast
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -24,6 +25,10 @@ _ATTESTATION = "application/vnd.dev.sigstore.bundle.v0.3+json"
 class ReleaseImage(NamedTuple):
     digest: str
     commit: str
+
+
+class ReleaseManifestUnavailable(ValueError):
+    pass
 
 
 def _download(tag: str, asset: str) -> bytes:
@@ -148,7 +153,12 @@ def resolve(plugin_json: Path) -> ReleaseImage:
     if gh is None:
         raise ValueError("GitHub CLI (gh) is required to verify Wire release metadata")
     tag = f"v{version}"
-    data = _download(tag, MANIFEST)
+    try:
+        data = _download(tag, MANIFEST)
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+        raise ReleaseManifestUnavailable(f"no Wire release manifest for {tag}") from exc
     release = _manifest(data, tag)
     with tempfile.TemporaryDirectory(prefix="wire-release-") as temporary:
         manifest, bundle, root = (

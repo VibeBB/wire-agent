@@ -51,6 +51,55 @@ def test_plugin_image_pin_matches_docker_lock() -> None:
     assert pinned["digest"] == locked["digest"]
 
 
+@pytest.mark.parametrize("failure", ["missing", "invalid", "bundle", "no_opt_in"])
+def test_installed_branch_only_falls_back_on_missing_manifest(
+    monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    module = _load_launcher()
+    monkeypatch.setattr(module, "_development_checkout", lambda _root: False)
+    monkeypatch.setattr(module, "_docker", lambda: "docker")
+    monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
+    monkeypatch.setenv("WIRE_DEVELOPMENT_CHECKOUT", "0" if failure == "no_opt_in" else "1")
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
+    seen = []
+
+    def download(_tag: str, asset: str) -> bytes:
+        if failure == "invalid":
+            return b"{}"
+        from urllib.error import HTTPError
+
+        if failure == "bundle" and asset == module.wire_release_image.MANIFEST:
+            return json.dumps(
+                {
+                    "tag": "v1.3.1",
+                    "image": module.wire_release_image.IMAGE,
+                    "digest": "sha256:" + "a" * 64,
+                    "commit": "a" * 40,
+                }
+            ).encode()
+        raise HTTPError("https://example.test", 404, "missing", {}, None)
+
+    def verify(pin: dict[str, Any], *, override: bool, required: bool = False) -> None:
+        assert not override and required and pin["digest"]
+        seen.append("verify")
+
+    def inspect(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append("inspect")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(module.shutil, "which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr(module.wire_release_image, "_download", download)
+    monkeypatch.setattr(module, "_verify_attestation", verify)
+    monkeypatch.setattr(module.subprocess, "run", inspect)
+    if failure == "missing":
+        assert module._ensure_image(PLUGIN_ROOT).startswith("ghcr.io/vibebb/wire-tools@sha256:")
+        assert seen == ["verify", "inspect"]
+    else:
+        with pytest.raises(RuntimeError, match="cannot verify the signed Wire release pin"):
+            module._ensure_image(PLUGIN_ROOT)
+        assert seen == []
+
+
 @pytest.mark.parametrize("verified", [True, False])
 def test_development_lock_without_gh_login(monkeypatch: pytest.MonkeyPatch, verified: bool) -> None:
     module = _load_launcher()

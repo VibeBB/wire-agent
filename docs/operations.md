@@ -257,8 +257,12 @@ API/tag installs and Release ZIP installs download the same per-version
 manifest against the public Sigstore trust root, the Wire Release workflow,
 and the version's tag and commit before using the pin, even when Docker
 already has the image. This requires GitHub CLI and network access, but no
-GitHub login. Installations fail closed if either release asset is missing
-or invalid; they cannot select an image or source override.
+GitHub login. Installations cannot select an image or source override.
+For an unreleased branch install, the operator may set
+`WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment. Only a 404 on the
+release manifest then permits using the bundled development digest. The
+publisher attestation is mandatory even if `WIRE_VERIFY_ATTESTATION=off` and the
+image is already local. A missing bundle or invalid release still fails closed.
 
 `WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`
 only for development checkouts. A detached development checkout must set
