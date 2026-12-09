@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -126,9 +127,15 @@ def _ensure_image(
         def docker_path() -> str:
             return "/usr/bin/docker"
 
+        def development_checkout(_root: Path) -> bool:
+            return True
+
         monkeypatch.setattr(module, "_image_from_lock", image_from_lock)
         monkeypatch.setattr(module, "_docker", docker_path)
-        return module._ensure_image(tmp_path, pull=pull, prewarm=prewarm)
+        if module._REPOSITORY == "VibeBB/wire-agent":
+            monkeypatch.setattr(module, "_development_checkout", development_checkout)
+        result = module._ensure_image(tmp_path, pull=pull, prewarm=prewarm)
+        return result[0] if module._REPOSITORY == "VibeBB/wire-agent" else result
     if module._REPOSITORY == "VibeBB/dashboard-agent":
         return module._image_ready(pin, pull=pull, prewarm=prewarm)
     return module._ensure_image(pin, pull=pull, prewarm=prewarm)
@@ -168,10 +175,24 @@ def test_auto_skips_when_auth_fails(
 ) -> None:
     monkeypatch.setenv(launcher._VERIFY_ENV, "auto")
     calls = _runner(launcher, monkeypatch, auth_code=1)
+    verified: list[tuple[object, ...]] = []
+
+    def offline(*args: object) -> None:
+        verified.append(args)
+
+    if launcher._REPOSITORY == "VibeBB/wire-agent":
+        monkeypatch.setattr(
+            launcher.wire_release_image,
+            "verify_development_image",
+            offline,
+        )
     launcher._verify_attestation(_pin(launcher), override=False)
     assert calls[0][0] == ["/usr/bin/gh", "auth", "status"]
     assert calls[0][1]["timeout"] == launcher._GH_AUTH_TIMEOUT_S
-    assert "gh auth status failed" in capsys.readouterr().err
+    if launcher._REPOSITORY == "VibeBB/wire-agent":
+        assert len(verified) == 1
+    else:
+        assert "gh auth status failed" in capsys.readouterr().err
 
 
 def test_auto_skips_without_lock_attestation(
@@ -274,13 +295,16 @@ def test_prewarm_verifies_even_when_image_is_local(
     ]
 
 
-def test_ordinary_local_image_is_not_reverified(
+def test_ordinary_local_image_obeys_verification_policy(
     launcher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(launcher._VERIFY_ENV, "require")
     calls = _runner(launcher, monkeypatch)
     _ensure_image(launcher, monkeypatch, tmp_path, _pin(launcher), prewarm=False)
-    assert [call[0][1:3] for call in calls] == [["image", "inspect"]]
+    expected = [["image", "inspect"]]
+    if launcher._REPOSITORY == "VibeBB/wire-agent":
+        expected = [["auth", "status"], ["attestation", "verify"], *expected]
+    assert [call[0][1:3] for call in calls] == expected
 
 
 def test_verification_failure_prevents_pull(
@@ -300,6 +324,57 @@ def test_successful_verification_allows_pull(
     calls = _runner(launcher, monkeypatch, inspect_code=1)
     _ensure_image(launcher, monkeypatch, tmp_path, _pin(launcher), prewarm=False)
     assert calls[-1][0][1:2] == ["pull"]
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_installed_pin_is_verified_before_cached_image_inspection(
+    launcher: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: bool
+) -> None:
+    monkeypatch.delenv("WIRE_TOOLS_IMAGE", raising=False)
+    monkeypatch.setenv("WIRE_VERIFY_ATTESTATION", "off")
+    monkeypatch.setattr(launcher, "_docker", lambda: "/usr/bin/docker")
+    release = launcher.wire_release_image
+    plugin = tmp_path / ".plugin/plugin.json"
+    plugin.parent.mkdir()
+    plugin.write_text('{"version":"1.3.1"}', encoding="utf-8")
+    digest = "sha256:" + "a" * 64
+    commit = "b" * 40
+    manifest = json.dumps(
+        {"tag": "v1.3.1", "image": release.IMAGE, "digest": digest, "commit": commit}
+    ).encode()
+    calls: list[list[str]] = []
+
+    def download(tag: str, asset: str) -> bytes:
+        assert tag == "v1.3.1"
+        return manifest if asset == release.MANIFEST else b"bundle"
+
+    def root(args: list[str], **_kwargs: Any) -> bytes:
+        calls.append(args)
+        return b"roots"
+
+    def run(args: list[str], **_kwargs: Any) -> Any:
+        calls.append(args)
+        if args[0] == "/usr/bin/gh":
+            assert args[1:3] == ["attestation", "verify"]
+            assert args[args.index("--source-ref") + 1] == "refs/tags/v1.3.1"
+            assert args[args.index("--source-digest") + 1] == commit
+            assert Path(args[args.index("--bundle") + 1]).read_bytes() == b"bundle"
+            if not valid:
+                raise launcher.subprocess.CalledProcessError(1, args)
+        return launcher.subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(release, "_download", download)
+    monkeypatch.setattr(release.shutil, "which", _tool_path)
+    monkeypatch.setattr(release.subprocess, "check_output", root)
+    monkeypatch.setattr(release.subprocess, "run", run)
+    if valid:
+        assert launcher._ensure_image(tmp_path) == (f"{release.IMAGE}@{digest}", None)
+        assert calls[-1][1:] == ["image", "inspect", f"{release.IMAGE}@{digest}"]
+    else:
+        with pytest.raises(RuntimeError, match="cannot verify the signed Wire release pin"):
+            launcher._ensure_image(tmp_path)
+        assert len(calls) == 2
+    assert calls[0] == ["/usr/bin/gh", "attestation", "trusted-root"]
 
 
 def test_invalid_mode_returns_exit_code_two(launcher: Any, monkeypatch: pytest.MonkeyPatch) -> None:

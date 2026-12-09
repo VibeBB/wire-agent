@@ -1,5 +1,18 @@
 # Operations
 
+## AgentCanvas MCP workspace binding
+
+Every MCP tool call requires the absolute path of a workspace registered in
+`$HOME/.openhands/workspaces.json` by default. Custom deployments can set
+`OH_PERSISTENCE_DIR` in the broker process through operator-controlled
+configuration; the bundled MCP configuration does not expand it from
+conversation secrets. The registry includes registered projects within the
+state's `agent-canvas/workspaces` directory.
+The launcher rejects missing, unregistered,
+parent and symlink paths. The Docker worker binds only that workspace.
+This binding is not authenticated per conversation: the model can name any
+registered workspace. Do not register workspaces that this agent must not access.
+
 ## SBOM attestations
 
 `publish-wire-images.yml` generates and attests a package-level SPDX-2.3 SBOM
@@ -242,14 +255,44 @@ Split dependent changes into bottom-up stacked PRs.
 
 ## Launcher-side verification
 
-`WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`.
-Before pulling a lock-provided image, and on every `prewarm`, the launcher
-uses `gh attestation verify` with the lock entry and publisher workflow.
+API/tag installs and Release ZIP installs download the same per-version
+`wire-tools-image.json` and Sigstore bundle. The launcher verifies the
+manifest against the public Sigstore trust root, the Wire Release workflow,
+and the version's tag and commit before using the pin, even when Docker
+already has the image. This requires GitHub CLI and network access, but no
+GitHub login. Installations cannot select an image or source override.
+For an unreleased branch install, opt into MCP fallback from a trusted host
+administrator shell (not from an agent conversation):
+
+```sh
+sudo install -d -o root -g root -m 0755 /etc/vibebb
+sudo install -o root -g root -m 0644 /dev/null /etc/vibebb/wire-development-checkout
+```
+
+Keep this directory outside all registered workspaces. The launcher accepts
+only a regular, root-owned marker under root-owned directories, with no
+group/other write permissions. The operating system's `/etc` alias is
+resolved, but the marker and `vibebb` directory cannot be symlinks. The
+opt-in does not use MCP environment interpolation. To disable it, remove the marker and
+restart the MCP conversation. For CLI commands, continue to set
+`WIRE_DEVELOPMENT_CHECKOUT=1` in the launcher's environment instead.
+
+Only a 404 on the release manifest permits the fallback. The launcher
+requires the bundled digest, a cached checkout matching the installed
+revision, and a valid publisher attestation before using even a cached
+image. The matching Python source is mounted read-only. An invalid release
+or missing bundle fails closed.
+
+`WIRE_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`
+only for development checkouts. A detached development checkout must set
+`WIRE_DEVELOPMENT_CHECKOUT=1`. The launcher checks the lock entry
+and publisher workflow before inspecting or pulling the development image.
 `auto` prints one note and skips for an image override, missing attestation,
-missing `gh`, or failed `gh auth status`; once verification starts, failure
-or timeout prevents the pull. `require` makes skip conditions errors, while
-`off` never verifies. Ordinary invocations do not re-verify a locally
-present image, and `--warn` doctor paths never verify.
+or missing `gh`. When GitHub login is unavailable, the launcher obtains the
+public Sigstore bundle from GHCR and verifies it against the pinned digest,
+repository, and publisher; a verification failure or timeout prevents use of
+the image. `require` makes skip conditions errors,
+while `off` never verifies development locks. A `--warn` doctor does not pull.
 
 ## Container hardening
 

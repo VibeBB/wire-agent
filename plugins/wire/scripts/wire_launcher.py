@@ -18,22 +18,17 @@ account's real home directory: callers sometimes override HOME for the
 tools container (the image runs as the host uid and its baked-in home is
 not writable), and a redirected HOME must not blind the cache lookup.
 
-Image resolution order (first hit wins):
-  1. $WIRE_TOOLS_IMAGE (full ref, e.g. ghcr.io/.../wire-tools@sha256:...)
-  2. <plugin>/tools-image.json or <plugin>/skills/*/tools-image.json or
-     repo-cache docker/image-digests.json
-     (image + digest, falling back to image + tag)
-  3. none resolvable, or the pinned ref cannot be pulled -> error
-     (docker-only: the launcher never falls back to a local build)
+Installed copies verify the signed release pin and run the image's baked
+package. Development checkouts can use WIRE_TOOLS_IMAGE or the development
+lock. A detached development checkout must opt in with
+WIRE_DEVELOPMENT_CHECKOUT=1. The launcher never falls back to a local build.
 
 Usage: mcp_server | prewarm | <wire cli args...>. Any argument other
 than mcp_server/prewarm is forwarded to `python -m wire.cli` inside the
 container. When `--warn` is present (SessionStart doctor mode), a failed
 image resolution prints a warning and exits 0.
 
-Launcher-side verification uses WIRE_VERIFY_ATTESTATION=auto|require|off.
-It verifies lock provenance before pulls and on every prewarm; normal use
-does not re-verify an image that is already present locally.
+WIRE_VERIFY_ATTESTATION=auto|require|off only governs development locks.
 """
 
 from __future__ import annotations
@@ -43,10 +38,15 @@ import json
 import os
 import pwd
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, TypedDict, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wire_release_image
+import workspace_broker
 
 _MODULES = {
     "mcp_server": "wire.mcp_server",
@@ -61,6 +61,7 @@ _ATTEST_TIMEOUT_S = 120
 _GH_AUTH_TIMEOUT_S = 15
 _DOCKER_INFO_TIMEOUT_S = 10
 _VERIFY_ENV = "WIRE_VERIFY_ATTESTATION"
+_MCP_DEVELOPMENT_MARKER = Path("/etc/vibebb/wire-development-checkout")
 _REPOSITORY = "VibeBB/wire-agent"
 _PUBLISH_FILE = ".github/workflows/publish-wire-images.yml"
 
@@ -96,11 +97,13 @@ def _homes() -> list[Path]:
     return homes
 
 
-def _candidates(plugin_root: Path) -> list[Path]:
+def _candidates(plugin_root: Path, *, prefer_checkout: bool = False) -> list[Path]:
     candidates: list[Path] = []
     env_src = os.environ.get("WIRE_SRC")
     if env_src:
         candidates.append(Path(env_src))
+    if prefer_checkout:
+        candidates.append(plugin_root.parents[1] / "src")
     for home in _homes():
         cache = home / ".openhands" / "cache" / "extensions"
         try:
@@ -119,8 +122,8 @@ def _candidates(plugin_root: Path) -> list[Path]:
     return candidates
 
 
-def resolve_source(plugin_root: Path) -> Path | None:
-    for candidate in _candidates(plugin_root):
+def resolve_source(plugin_root: Path, *, prefer_checkout: bool = False) -> Path | None:
+    for candidate in _candidates(plugin_root, prefer_checkout=prefer_checkout):
         try:
             if (candidate / "wire" / "__init__.py").is_file():
                 return candidate.resolve()
@@ -247,8 +250,8 @@ def _run_timed(
         raise RuntimeError(f"{operation} timed out after {timeout}s") from exc
 
 
-def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
-    mode = _attestation_mode()
+def _verify_attestation(pin: ImagePin, *, override: bool, required: bool = False) -> None:
+    mode = "require" if required else _attestation_mode()
     if mode == "off":
         return
     reason: str | None = None
@@ -276,6 +279,15 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         else:
             if auth.returncode != 0:
                 reason = "gh auth status failed"
+    if reason == "gh auth status failed":
+        assert gh is not None and pin["image"] is not None and pin["digest"] is not None
+        try:
+            wire_release_image.verify_development_image(
+                gh, pin["image"], pin["digest"], f"{_REPOSITORY}/{_PUBLISH_FILE}"
+            )
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError("public Wire development image attestation failed") from exc
+        return
     if reason is not None:
         if mode == "require":
             raise RuntimeError(f"attestation verification required but {reason}")
@@ -304,7 +316,81 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         raise RuntimeError(f"attestation verification failed for {pin['image']}@{pin['digest']}")
 
 
-def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> str:
+def _development_checkout(plugin_root: Path) -> bool:
+    repo = plugin_root.parent.parent
+    if not (repo / ".git").exists() or not (repo / "docker/wire-tools.Dockerfile").is_file():
+        return False
+    if os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") == "1":
+        return True
+    git = shutil.which("git")
+    if git is None:
+        return False
+    branch = _run_timed(
+        [git, "-C", str(repo), "symbolic-ref", "--quiet", "HEAD"],
+        "git symbolic-ref",
+        15,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return branch.returncode == 0
+
+
+def _mcp_development_enabled() -> bool:
+    marker = _MCP_DEVELOPMENT_MARKER
+    try:
+        system_config = marker.parents[1]
+        if system_config.lstat().st_uid != 0:
+            return False
+        marker = system_config.resolve(strict=True) / marker.relative_to(system_config)
+        info = marker.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            return False
+        for directory in marker.parents:
+            info = directory.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                return False
+            with contextlib.suppress(workspace_broker.WorkspaceError):
+                workspace_broker.registered_workspace(str(directory))
+                return False
+    except (OSError, RuntimeError):
+        return False
+    return True
+
+
+def _installed_branch_source(plugin_root: Path) -> Path | None:
+    git = shutil.which("git")
+    if git is None:
+        return None
+    try:
+        index = json.loads((plugin_root.parent / ".installed.json").read_text(encoding="utf-8"))
+        install = index["extensions"]["wire"]
+        commit = install["resolved_ref"]
+        if Path(install["install_path"]).resolve() != plugin_root:
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    cache = plugin_root.parents[2] / "cache" / "extensions"
+    for repo in cache.glob("wire-agent-*"):
+        source = repo / "src"
+        if not (source / "wire" / "__init__.py").is_file():
+            continue
+        head = _run_timed(
+            [git, "-C", str(repo), "rev-parse", "HEAD"],
+            "git rev-parse",
+            15,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if head.returncode == 0 and head.stdout.strip() == commit:
+            return source
+    return None
+
+
+def _ensure_image(
+    plugin_root: Path, *, pull: bool = True, prewarm: bool = False, mcp: bool = False
+) -> tuple[str, Path | None]:
     """Resolve the pinned tools image ref; fail when none is available.
 
     ``pull=False`` reports a missing local image without pulling it — the
@@ -321,24 +407,47 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             )
         raise RuntimeError(detail)
 
+    development = _development_checkout(plugin_root)
     override_ref = os.environ.get("WIRE_TOOLS_IMAGE")
-    if override_ref:
-        pin: ImagePin | None = {
-            "ref": override_ref,
-            "image": None,
-            "digest": None,
-            "attestation": None,
-        }
+    source = None
+    if not development:
+        if override_ref:
+            raise RuntimeError("WIRE_TOOLS_IMAGE is only supported in development checkouts")
+        try:
+            release = wire_release_image.resolve(plugin_root / ".plugin/plugin.json")
+        except wire_release_image.ReleaseManifestUnavailable as exc:
+            opted_in = (
+                _mcp_development_enabled()
+                if mcp
+                else os.environ.get("WIRE_DEVELOPMENT_CHECKOUT") == "1"
+            )
+            if not opted_in:
+                raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
+            pin = _lock_entry_ref(plugin_root / "skills/wire-workflow/tools-image.json", None)
+            if pin is None or pin["image"] != wire_release_image.IMAGE:
+                raise RuntimeError("no bundled Wire development digest is pinned") from exc
+            source = _installed_branch_source(plugin_root)
+            if source is None:
+                raise RuntimeError(
+                    "Wire branch fallback requires the installed branch source"
+                ) from exc
+            _verify_attestation(pin, override=False, required=True)
+            ref = pin["ref"]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"cannot verify the signed Wire release pin: {exc}") from exc
+        else:
+            ref = f"{wire_release_image.IMAGE}@{release.digest}"
     else:
-        pin = _image_from_lock(plugin_root)
-    if pin is None:
-        raise RuntimeError(
-            "no wire tools image resolvable: set WIRE_TOOLS_IMAGE or pin "
-            "image+digest in tools-image.json / docker/image-digests.json"
+        pin = (
+            ImagePin(ref=override_ref, image=None, digest=None, attestation=None)
+            if override_ref
+            else _image_from_lock(plugin_root)
         )
-    ref = pin["ref"]
-    if prewarm:
+        if pin is None:
+            raise RuntimeError("no development Wire tools image is pinned")
         _verify_attestation(pin, override=bool(override_ref))
+        ref = pin["ref"]
+        source = resolve_source(plugin_root, prefer_checkout=mcp)
     try:
         inspect_result = subprocess.run(
             [docker, "image", "inspect", ref],
@@ -352,13 +461,11 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             f"docker image inspect timed out after {_INSPECT_TIMEOUT_S} seconds"
         ) from exc
     if inspect_result.returncode == 0:
-        return ref
+        return ref, source
     if not pull:
         raise RuntimeError(
             f"wire tools image {ref} not pulled locally; run 'wire_launcher.py prewarm' to fetch it"
         )
-    if not prewarm:
-        _verify_attestation(pin, override=bool(override_ref))
     print(f"wire_launcher: pulling tools image {ref}", file=sys.stderr)
     try:
         pull_result = subprocess.run(
@@ -370,7 +477,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"docker pull timed out after {_PULL_TIMEOUT_S} seconds") from exc
     if pull_result.returncode == 0:
-        return ref
+        return ref, source
     raise RuntimeError(f"wire tools image {ref} not present locally and pull failed")
 
 
@@ -407,7 +514,14 @@ def _container_user() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
 
-def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list[str]:
+def _docker_argv(
+    image: str,
+    source: Path | None,
+    inner_argv: list[str],
+    *,
+    broker: bool = False,
+    workspace_path: Path | None = None,
+) -> list[str]:
     workdir = os.environ.get("OPENHANDS_PROJECT_DIR") or os.getcwd()
     argv = [
         "docker",
@@ -423,14 +537,22 @@ def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list
         "no-new-privileges",
         "--user",
         _container_user(),
-        "-v",
-        f"{workdir}:{workdir}",
-        "-w",
-        workdir,
+        *(
+            workspace_broker.workspace_args(workspace_path)
+            if broker
+            else [
+                "-v",
+                f"{workdir}:{workdir}",
+                "-w",
+                workdir,
+            ]
+        ),
     ]
     if source is not None:
         argv += ["-v", f"{source}:{_CONTAINER_SRC}:ro", "-e", f"PYTHONPATH={_CONTAINER_SRC}"]
     for key, value in os.environ.items():
+        if broker and key == "OPENHANDS_PROJECT_DIR":
+            continue
         if key in _ENV_KEYS or any(key.startswith(p) for p in _ENV_PREFIXES):
             argv += ["-e", f"{key}={value}"]
     for key, value in _CONTAINER_ENV.items():
@@ -449,8 +571,26 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
     return 1
 
 
+def _serve_mcp() -> int:
+    plugin_root = Path(__file__).resolve().parents[1]
+
+    def command(workspace: Path | None) -> list[str]:
+        image, source = _ensure_image(plugin_root, mcp=True)
+        return _docker_argv(
+            image,
+            source,
+            ["python", *workspace_broker.worker_args(_MODULES["mcp_server"])],
+            broker=True,
+            workspace_path=workspace,
+        )
+
+    return workspace_broker.serve("wire", workspace_broker.plugin_version(plugin_root), command)
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "mcp_server":
+        return _serve_mcp()
     if not argv:
         print("usage: wire_launcher.py {mcp_server|prewarm|<wire cli args...>}", file=sys.stderr)
         return 2
@@ -464,16 +604,15 @@ def main() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
     try:
         if argv[0] == "prewarm":
-            image = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
+            image, source = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
         else:
-            image = _ensure_image(plugin_root, pull="--warn" not in argv)
+            image, source = _ensure_image(plugin_root, pull="--warn" not in argv)
     except RuntimeError as exc:
         return _warn_or_die(str(exc), argv)
     if argv[0] == "prewarm":
         print(f"wire_launcher: tools image ready: {image}")
         return 0
 
-    source = resolve_source(plugin_root)
     if argv[0] in _MODULES:
         inner = ["python", "-m", _MODULES[argv[0]], *argv[1:]]
     else:

@@ -154,6 +154,20 @@ def write_locks(root: Path, source: str, image: str) -> None:
 
 def main() -> int:
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--write-manifest":
+            tag = os.environ["GITHUB_REF_NAME"]
+            commit = os.environ["RELEASE_SHA"]
+            package, _, digest = os.environ["IMAGE"].partition("@")
+            if (
+                version_tuple(tag) is None
+                or not SHA_RE.fullmatch(commit)
+                or package != PACKAGE
+                or not DIGEST_RE.fullmatch(digest)
+            ):
+                raise ValueError("invalid release tag, commit or image")
+            manifest = {"tag": tag, "commit": commit, "image": package, "digest": digest}
+            Path(sys.argv[2]).write_text(json.dumps(manifest) + "\n", encoding="utf-8")
+            return 0
         if len(sys.argv) == 3 and sys.argv[1] == "--write-locks":
             write_locks(Path(sys.argv[2]), os.environ["CANDIDATE_SOURCE"], os.environ["IMAGE"])
             return 0

@@ -1,3 +1,3 @@
 """wire — deterministic wire harness design core."""
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
