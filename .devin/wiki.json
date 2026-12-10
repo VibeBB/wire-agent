@@ -94,7 +94,7 @@
       "purpose": "Parent page for the authoritative contracts, generated projections, provenance envelopes, sister liaison, and record protocols that define the repository's data flow.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples`, `src/wire/liaison.py`, `src/wire/records.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/contract.py` — Machine-readable wire harness contract models and helpers. The contract is the single source of truth for a design. Every artifact is a projection of these bytes; nothing flows back into the contract. | `src/wire/intake.py` — Intake/provenance sidecar for the harness contract. Every contract element is bound to a source id: a user-stated requirement (R*), a declared assumption (A*), an open question (Q*), or an imported contract source (I*). Elements with no user requirement… | `src/wire/liaison.py` — Sister Liaison Protocol (SLP) v2 — wire's side of the UX-creator liaison. UX-creator writes `liaison/<id>.ux-request.json`; wire answers with `liaison/<id>.ux-response.json` beside it. These models are a strict local mirror of the v2 schema (no import of…"
+          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples`, `src/wire/liaison.py`, `src/wire/records.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "This is a router page, not a duplicate of the child pages. State the central rule that inputs are authoritative and generated artifacts are projections, then direct readers to the exact child for each protocol family."
@@ -102,14 +102,15 @@
         {
           "content": "Use a compact flow diagram or ordered chain if useful: authoritative input -> validation -> deterministic projection/gate -> report/evidence -> sister handoff -> record/reconciliation."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Authoritative Contract Schema",
       "purpose": "Document the harness contract schema, wires/cables/connectors/cavities/terminations, intake requirements and assumptions, provenance, route declarations, validation strictness, and examples.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/contract.py` — Machine-readable wire harness contract models and helpers. The contract is the single source of truth for a design. Every artifact is a projection of these bytes; nothing flows back into the contract. | `src/wire/intake.py` — Intake/provenance sidecar for the harness contract. Every contract element is bound to a source id: a user-stated requirement (R*), a declared assumption (A*), an open question (Q*), or an imported contract source (I*). Elements with no user requirement…"
+          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "The contract plus intake provenance is authoritative. Route geometry is declared and checked against imported anchors; it is not a full 3D autorouted mechanical model. Generated diagrams and tables are projections."
@@ -125,7 +126,7 @@
       "purpose": "Catalog generated outputs, manifests, reports, provenance sidecars, hash bindings, determinism requirements, and the rule that generated artifacts are regenerated rather than edited.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/report.py`, `src/wire/render.py`, `src/wire/export.py`, `src/wire/render.py`, `src/wire/report.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/report.py` — Design report assembly: JSON contract plus a human-readable summary. | `src/wire/render.py` — sha256 visual baseline for rendered harness diagrams. Rendered images (drawio-desktop `harness-diagram.png`/`jpg` exports and `wire_drawio` outputs) are advisory projections: their bytes vary with the installed drawio version, so they are never byte-stable… | `src/wire/export.py` — Deterministic artifact export. Writes wire-list.csv, cut-table.csv, bom.json, bom.csv, and harness-diagram.drawio.svg (an SVG whose root `content` attribute embeds the editable drawio model), route-plan.drawio.svg when imported mech anchors carry positions,…"
+          "content": "Primary sources: `src/wire/report.py`, `src/wire/render.py`, `src/wire/export.py`, `src/wire/render.py`, `src/wire/report.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Be precise about artifact classes: byte-deterministic projections, verdict reports, image/render outputs, and append-only evidence are not interchangeable. A hash or manifest proves identity and freshness, not correctness by itself."
@@ -141,7 +142,7 @@
       "purpose": "Document imports, exports, interchange envelopes, SLP v2 request/response lifecycle, response reconciliation, ownership rules, and the prohibition on importing sister Python packages.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/liaison.py`, `src/wire/imports.py`, `src/wire/_envelope.py`, `docs/sister-cooperation.md`, `src/wire/sim_pdn.py`, `src/wire/continuity.py`, `src/wire/crimp.py`, `docs/sister-cooperation.md`, `docs/records-protocol.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/liaison.py` — Sister Liaison Protocol (SLP) v2 — wire's side of the UX-creator liaison. UX-creator writes `liaison/<id>.ux-request.json`; wire answers with `liaison/<id>.ux-response.json` beside it. These models are a strict local mirror of the v2 schema (no import of… | `src/wire/imports.py` — Connectivity and envelope import adapters (ADR-0003). External contract files are validated, copied into the harness contract as declared elements with provenance, and recorded in ``imported_sources``. The contract never links back: the copy is the truth, and… | `src/wire/_envelope.py` — Interchange envelope v3: a provenance sidecar beside each sister artifact. The producer writes ``<artifact>.provenance.json`` next to the artifact it hands to a sister: the artifact's sha256, the sources it was projected from (workspace-relative path +…"
+          "content": "Primary sources: `src/wire/liaison.py`, `src/wire/imports.py`, `src/wire/_envelope.py`, `docs/sister-cooperation.md`, `src/wire/sim_pdn.py`, `src/wire/continuity.py`, `src/wire/crimp.py`, `docs/sister-cooperation.md`, `docs/records-protocol.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Distinguish transport validation from semantic completion. `answered` means a response exists and parses; `done` or equivalent completion requires the responder's declared status, passing gate evidence, artifact hashes, and reconciliation. Also distinguish change requests from direct edits: sisters never edit each other's authoritative inputs."
@@ -157,7 +158,7 @@
       "purpose": "Explain VRP v2 decisions, impressions, vision reviews, read receipts, reconciles, hash chaining/deduplication, blind-review isolation, and why advisory records never override deterministic gates.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/records.py`, `src/wire/_vrp.py`, `docs/records-and-vision.md`, `docs/records-protocol.md`, `docs/records-and-vision.md`, `docs/records-protocol.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/records.py` — Typed writers for the VibeBB Record Protocol (VRP) v2. Every sibling plugin keeps the same append-only logs under ``observations/<plugin>/`` (see ``docs/records-protocol.md``). The rules live in ``_vrp.py``, a byte-identical copy of the stdlib hook module… | `src/wire/_vrp.py` — VibeBB Record Protocol (VRP) v2 — stdlib rules shared by every plugin. Append-only JSONL logs live under ``<records_dir>`` (from the plugin's ``hooks/records-policy.json``, normally ``observations/<plugin>``): * ``decisions.jsonl`` — design decisions with…"
+          "content": "Primary sources: `src/wire/records.py`, `src/wire/_vrp.py`, `docs/records-and-vision.md`, `docs/records-protocol.md`, `docs/records-and-vision.md`, `docs/records-protocol.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Records are evidence and audit history, not verdict authority. Vision observations must be bound to a concrete artifact and hash where required; blind reviewers must not read earlier impressions. Missing records create record debt or review gaps but do not magically invalidate a deterministic artifact unless the repository's hook/gate says so."
@@ -181,36 +182,24 @@
         {
           "content": "Use the child pages rather than embedding every module. Highlight where standard-library-only code is required and where pydantic/mcp or external subprocesses are allowed."
         }
-      ]
-    },
-    {
-      "title": "CLI and Doctor Surface",
-      "purpose": "Document command-line entry points, doctor/environment probes, JSON output conventions, exit/failure behavior, workspace path validation, and how plugin commands reach the CLI.",
-      "page_notes": [
-        {
-          "content": "Primary sources: `src/wire/cli.py`, `src/wire/doctor.py`, `src/wire/__main__.py`, `src/wire/workspace.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/cli.py` — wire command line interface. Subcommands: doctor probe the tool environment (JSON verdict) intake validate an intake.json against a contract.json (JSON verdict) author export projections, run all gates, write the report export export projections without gates… | `src/wire/doctor.py` — Environment doctor: probe the tools the pipeline depends on. Every check reports \"pass\" (capability present) or \"fail\" (missing/broken). The verdict is fail-closed: any failed capability fails the report. | `src/wire/__main__.py` — python -m wire entry point."
-        },
-        {
-          "content": "A doctor probe reports capability or environment health; it does not authorize skipping a required gate. CLI JSON output is machine-facing evidence, so document exact subcommands and failure semantics rather than paraphrasing help text."
-        },
-        {
-          "content": "Connect each important CLI command to the slash command or launcher path that invokes it. State which commands are local diagnostics, which mutate the workspace, and which only read or validate evidence."
-        }
       ],
-      "parent": "Core Engine and Domain Logic"
+      "parent": "Overview"
     },
     {
-      "title": "MCP Server and Tool Boundary",
-      "purpose": "Document the MCP server or equivalent tool surface, schemas, tool arguments, stdio/runtime boundary, workspace access, and what authority the transport does not have.",
+      "title": "CLI, MCP, and Doctor Surface",
+      "purpose": "Document command-line entry points, doctor/environment probes, MCP or script tool surfaces, JSON output conventions, exit/failure behavior, workspace path validation, and how plugin commands reach deterministic execution.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/mcp_server.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/mcp_server.py` — Expose the wire deterministic entry points over a stdio MCP transport. Every tool returns a JSON text payload mirroring the CLI verdicts. The transport never judges the design itself: observations carry no pass authority beyond what the wrapped function…"
+          "content": "Primary sources: `src/wire/cli.py`, `src/wire/doctor.py`, `src/wire/__main__.py`, `src/wire/workspace.py`, `src/wire/mcp_server.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "The MCP layer exposes deterministic entry points over stdio; it does not become a second judgement engine. Tool arguments are validated, outputs mirror CLI verdicts, and missing evidence remains unknown/fail-closed rather than being reinterpreted by the transport."
+          "content": "A doctor probe reports capability or environment health; it does not authorize skipping a required gate. CLI and MCP outputs are machine-facing evidence, so document exact commands, schemas, workspace confinement, and failure semantics rather than paraphrasing help text.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Explain the relationship between MCP tools, CLI subcommands, launcher execution, and hooks. If no MCP server exists, say so explicitly and document the actual CLI/script tool boundary instead of inventing one."
+          "content": "Explain how slash commands, launchers, CLI subcommands, MCP tools or scripts, and hooks connect. If this plugin has no separate MCP server, state that explicitly instead of inventing one.",
+          "author": "VibeBB maintainers"
         }
       ],
       "parent": "Core Engine and Domain Logic"
@@ -220,7 +209,7 @@
       "purpose": "Explain deterministic gate checks, report schemas, pass/fail/unknown semantics, negative tests, stale-input detection, evidence limits, and the exact boundaries of what a passing report proves.",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/gates.py`, `src/wire/report.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/gates.py` — Deterministic harness gates — the only pass/fail authority. Every check emits a structured result: status is \"pass\", \"fail\", or \"unknown\"; \"unknown\" and \"fail\" both make the design verdict fail (fail-closed). Checks operate on the contract and, for manifest… | `src/wire/report.py` — Design report assembly: JSON contract plus a human-readable summary."
+          "content": "Primary sources: `src/wire/gates.py`, `src/wire/report.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Harness gates deterministically check connectivity, cavity occupancy, ampacity/derating, voltage drop, insulation, bend radius, segregation, termination/crimp compatibility, connector ratings, route constraints, and import freshness. Missing reference-table entries or inputs fail closed/unknown rather than being guessed."
@@ -232,68 +221,99 @@
       "parent": "Core Engine and Domain Logic"
     },
     {
-      "title": "Authoring and Analysis Pipeline",
-      "purpose": "Explain intake validation, connectivity and envelope imports, wire/connector selection, standards tables, route planning, harness contract construction, and production-oriented data derivation.",
+      "title": "Harness Contracts, Connectors, Cavities, and Wire Types",
+      "purpose": "Document wire harness contract structure, connector/cavity/wire models, endpoint definitions, validation strictness, and examples.",
+      "parent": "Core Engine and Domain Logic",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples`, `src/wire/imports.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/contract.py` — Machine-readable wire harness contract models and helpers. The contract is the single source of truth for a design. Every artifact is a projection of these bytes; nothing flows back into the contract. | `src/wire/intake.py` — Intake/provenance sidecar for the harness contract. Every contract element is bound to a source id: a user-stated requirement (R*), a declared assumption (A*), an open question (Q*), or an imported contract source (I*). Elements with no user requirement… | `src/wire/imports.py` — Connectivity and envelope import adapters (ADR-0003). External contract files are validated, copied into the harness contract as declared elements with provenance, and recorded in ``imported_sources``. The contract never links back: the copy is the truth, and…"
+          "content": "Primary sources: `src/wire/contract.py`, `src/wire/intake.py`, `docs/contracts.md`, `examples/sensor-harness`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Reference tables are bounded approximations from standards families. They are not a substitute for manufacturer datasheets or certification evidence where those are required; unsupported cases must remain unknown."
+          "content": "Explain how connectors, cavities, wires, endpoints, splices, and harness constraints are declared as the authoritative electrical/layout input.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Describe the pipeline in input-to-output order and name the data objects passed between stages. Separate deterministic transformation from advisory agent judgment and make clear which steps are subprocesses or external tools."
+          "content": "A schema-valid harness contract is not manufacturing-ready by itself. Missing part data, route evidence, crimp compatibility, and physical validation remain separate gates.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Core Engine and Domain Logic"
+      ]
     },
     {
-      "title": "Export, Render, and Projection Pipeline",
-      "purpose": "Document wire lists, cut tables, BOMs, Draw.io diagrams/SVG/PNG, formboards, continuity/crimp exports, route-plan projections, reports, and provenance.",
+      "title": "Route Geometry, Segregation, and Service Loops",
+      "purpose": "Document harness route planning, segment geometry, segregation constraints, service loops, board/envelope inputs, and spatial evidence.",
+      "parent": "Core Engine and Domain Logic",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/render.py`, `src/wire/report.py`, `src/wire/export.py`, `src/wire/diagram.py`, `src/wire/formboard.py`, `src/wire/continuity.py`, `src/wire/crimp.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/render.py` — sha256 visual baseline for rendered harness diagrams. Rendered images (drawio-desktop `harness-diagram.png`/`jpg` exports and `wire_drawio` outputs) are advisory projections: their bytes vary with the installed drawio version, so they are never byte-stable… | `src/wire/report.py` — Design report assembly: JSON contract plus a human-readable summary. | `src/wire/export.py` — Deterministic artifact export. Writes wire-list.csv, cut-table.csv, bom.json, bom.csv, and harness-diagram.drawio.svg (an SVG whose root `content` attribute embeds the editable drawio model), route-plan.drawio.svg when imported mech anchors carry positions,…"
+          "content": "Primary sources: `src/wire/route_plan.py`, `src/wire/imports.py`, `src/wire/standards.py`, `docs/architecture.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Draw.io output is a deterministic projection and visual documentation artifact. drawio lint can inspect readability, while electrical/mechanical verdicts remain in gates."
+          "content": "Describe how harness routes are planned through workspace geometry and constraints, including separation categories and service-loop requirements.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Cross-link the visual/advisory review path: renders are evidence for review, not gate authority unless a deterministic lint/check reads them. Note deterministic byte stability, image provenance, and any external renderer subprocess requirements."
+          "content": "Route geometry is a model. It does not prove assembly access, abrasion performance, thermal safety, or final harness fit without additional deterministic and physical evidence.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Core Engine and Domain Logic"
+      ]
     },
     {
-      "title": "Harness Engineering Gates and Standards",
-      "purpose": "Document connectivity, cavity occupancy, ampacity/derating, voltage drop, insulation, bend radius, segregation, termination/crimp compatibility, connector ratings, route/keep-out checks, and standards tables.",
+      "title": "Crimp, Continuity, PDN, and Standards Gates",
+      "purpose": "Document crimp compatibility, continuity checks, power-distribution network interactions, standards rules, and deterministic harness verdicts.",
+      "parent": "Core Engine and Domain Logic",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/gates.py`, `src/wire/standards.py`, `src/wire/contract.py`, `src/wire/route_plan.py`, `src/wire/crimp.py`, `src/wire/continuity.py`, `plugins/wire/skills/wire-connectivity`, `plugins/wire/skills/wire-gates`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/gates.py` — Deterministic harness gates — the only pass/fail authority. Every check emits a structured result: status is \"pass\", \"fail\", or \"unknown\"; \"unknown\" and \"fail\" both make the design verdict fail (fail-closed). Checks operate on the contract and, for manifest… | `src/wire/standards.py` — Reference wire and connector specification tables. Values are reference approximations drawn from ISO 6722 / LV112, JASO D611, AVS/AVSS, FLRY, and TXL class behaviour; project contracts may override any row inline. They are not a substitute for a manufacturer… | `src/wire/contract.py` — Machine-readable wire harness contract models and helpers. The contract is the single source of truth for a design. Every artifact is a projection of these bytes; nothing flows back into the contract."
+          "content": "Primary sources: `src/wire/crimp.py`, `src/wire/continuity.py`, `src/wire/sim_pdn.py`, `src/wire/standards.py`, `src/wire/gates.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "The standards tables are reference approximations and bounded subsets. They do not replace manufacturer data, certification requirements, or physical validation. Route checks use declared/imported geometry rather than full 3D mechanical routing."
+          "content": "Explain how electrical and mechanical rules become deterministic checks for connectivity, wire/terminal compatibility, and harness power behavior.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Cross-link wire harness domain research, contract examples, continuity/crimp handoffs, and negative tests for fail-closed behavior."
+          "content": "Rule checks depend on declared data and simplified models. They do not certify workmanship, crimp quality, compliance, or performance of a manufactured harness.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Core Engine and Domain Logic"
+      ]
     },
     {
-      "title": "Draw.io, Formboard, and Production Exports",
-      "purpose": "Document Draw.io diagram generation and lint, sheet-frame conventions, SVG/PNG rendering, formboard layout, wire-list/cut-table/BOM export, continuity test table, crimp export, and production-engineering handoff.",
+      "title": "Draw.io Diagrams, Formboard, and Visual Review",
+      "purpose": "Document Draw.io export, diagram lint, formboard generation, rendered images, visual review, and generated-artifact protection.",
+      "parent": "Core Engine and Domain Logic",
       "page_notes": [
         {
-          "content": "Primary sources: `src/wire/diagram.py`, `src/wire/drawio_cli.py`, `src/wire/drawio_lint.py`, `src/wire/export.py`, `src/wire/export_tables.py`, `src/wire/formboard.py`, `src/wire/continuity.py`, `src/wire/crimp.py`, `src/wire/render.py`, `docs/adr/ADR-0007-drawio-sheet-frame.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `src/wire/drawio_lint.py` — Deterministic readability lint for drawio mxfile diagrams. Advisory companion to the gates: it inspects the generated harness-diagram.drawio model (mxGraphModel XML) for readability and model-integrity issues — unconnected edges, out-of-bounds or overlapping… | `src/wire/export.py` — Deterministic artifact export. Writes wire-list.csv, cut-table.csv, bom.json, bom.csv, and harness-diagram.drawio.svg (an SVG whose root `content` attribute embeds the editable drawio model), route-plan.drawio.svg when imported mech anchors carry positions,… | `src/wire/formboard.py` — Formboard layout (``*.wire-formboard.json``): routes flattened 1:1 for the harness board."
+          "content": "Primary sources: `src/wire/drawio_cli.py`, `src/wire/drawio_lint.py`, `src/wire/diagram.py`, `src/wire/formboard.py`, `src/wire/render.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Drawing-sheet conventions are deliberate: centring marks, borders, and bottom-right ISO-style title block behavior follow the ADR/user decisions. Visual lint/readability does not alter engineering gate verdicts."
+          "content": "Trace how harness data is projected into diagrams, formboards, and renderable evidence, then inspected through deterministic lint and advisory visual review.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Connect to production-engineering consumers, mechanical envelope anchors, vision review, and the drawio-tools image lane."
+          "content": "A readable drawing is not an authoritative change to the harness. Visual findings can request correction but cannot override gates or permit hand-editing generated files.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Core Engine and Domain Logic"
+      ]
+    },
+    {
+      "title": "Export Tables, Production Projections, and Provenance",
+      "purpose": "Document export tables, production projections, wire/harness reports, provenance sidecars, and downstream manufacturing handoff evidence.",
+      "parent": "Core Engine and Domain Logic",
+      "page_notes": [
+        {
+          "content": "Primary sources: `src/wire/export.py`, `src/wire/export_tables.py`, `src/wire/report.py`, `src/wire/advisory.py`, `docs/workflow.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
+        },
+        {
+          "content": "Catalog manufacturing-facing tables and reports, their hash/provenance relationships, and how downstream consumers should interpret them.",
+          "author": "VibeBB maintainers"
+        },
+        {
+          "content": "Production exports are projections of the harness contract and checks. They are not proof of cut/strip/crimp execution, supplier acceptance, or physical continuity measurement.",
+          "author": "VibeBB maintainers"
+        }
+      ]
     },
     {
       "title": "OpenHands and AgentCanvas Plugin",
@@ -308,7 +328,8 @@
         {
           "content": "Use the child pages for each asset class. Mention installation modes and versioned release verification only at the boundary level."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Agents and Delegation",
@@ -363,7 +384,7 @@
       "purpose": "Document lifecycle hooks by event and effect: session start, intake, pre-tool rails, generated-artifact protection, vision/image records, stop status, record debt, and shared versus repo-specific hooks.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/wire/hooks/hooks.json`, `plugins/wire/hooks/records-policy.json`, `plugins/wire/hooks/scripts/_provenance.py`, `plugins/wire/hooks/scripts/_records.py`, `plugins/wire/hooks/scripts/blind_guard.py`, `plugins/wire/hooks/scripts/ensure_agent_profiles.py`, `plugins/wire/hooks/scripts/ensure_llm_profiles.py`, `plugins/wire/hooks/scripts/intake_attachments.py`, `plugins/wire/hooks/scripts/protect_generated.py`, `plugins/wire/hooks/scripts/record_image_observation.py`, `plugins/wire/hooks/scripts/record_vision_tool_event.py`, `plugins/wire/hooks/scripts/report_design_status.py`, `plugins/wire/hooks/scripts/require_records.py`, `plugins/wire/hooks/scripts/safety_rail.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/wire/hooks/scripts/_provenance.py` — Shared helpers for provenance binding in JSONL observation hooks. | `plugins/wire/hooks/scripts/_records.py` — Canonical stdlib VRP v2 rules for append-only JSONL record logs, validation, hashing, and deduplication. | `plugins/wire/hooks/scripts/blind_guard.py` — Keeps a blind reviewer isolated by denying reads of earlier reviews and impressions; the guarding hook is declared only by the blind-review agent."
+          "content": "Primary sources: `plugins/wire/hooks/hooks.json`, `plugins/wire/hooks/records-policy.json`, `plugins/wire/hooks/scripts/_provenance.py`, `plugins/wire/hooks/scripts/_records.py`, `plugins/wire/hooks/scripts/blind_guard.py`, `plugins/wire/hooks/scripts/ensure_agent_profiles.py`, `plugins/wire/hooks/scripts/ensure_llm_profiles.py`, `plugins/wire/hooks/scripts/intake_attachments.py`, `plugins/wire/hooks/scripts/protect_generated.py`, `plugins/wire/hooks/scripts/record_image_observation.py`, `plugins/wire/hooks/scripts/record_vision_tool_event.py`, `plugins/wire/hooks/scripts/report_design_status.py`, `plugins/wire/hooks/scripts/require_records.py`, `plugins/wire/hooks/scripts/safety_rail.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Hooks enforce narrow deterministic rails; they are not a general security analyzer. Shared canonical hooks must stay synchronized across the family, while repo-specific hooks intentionally differ. Hook denial or record enforcement does not replace a domain gate."
@@ -379,7 +400,7 @@
       "purpose": "Explain how plugin commands resolve the package/image, Docker-only or stdlib-only execution, release-image verification, workspace registry/broker behavior, host-mode exceptions, and failure modes.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/wire/scripts/wire_launcher.py`, `plugins/wire/scripts/wire_release_image.py`, `plugins/wire/scripts/workspace_broker.py`, `plugins/wire/skills`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/wire/scripts/wire_launcher.py` — Resolve the wire package and tools image, then exec inside Docker. Plugin installs update the assets under plugins/wire but do not reinstall the `wire` Python package, and the host interpreter is not guaranteed to carry the package dependencies. The launcher… | `plugins/wire/scripts/wire_release_image.py` — Authenticate the tools-image pin for a published Wire version. | `plugins/wire/scripts/workspace_broker.py` — AgentCanvas registry validation and local MCP stdio routing."
+          "content": "Primary sources: `plugins/wire/scripts/wire_launcher.py`, `plugins/wire/scripts/wire_release_image.py`, `plugins/wire/scripts/workspace_broker.py`, `plugins/wire/skills`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "The launcher is a boundary, not the product logic. It resolves the correct runtime and fails closed when the pinned image or package cannot be found. Any host mode is explicit developer behavior, never an invisible fallback."
@@ -403,7 +424,8 @@
         {
           "content": "Direct readers to the three child pages: image contents/build, digest/attestation/SBOM, and hardening/vulnerability/license controls."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Tools Image Contents and Build",
@@ -426,7 +448,7 @@
       "purpose": "Explain digest pinning, image-digests.json/tools-image.json ownership, release-image verification, Sigstore/GitHub attestation, package-level SPDX SBOM, and what each artifact proves.",
       "page_notes": [
         {
-          "content": "Primary sources: `docker/image-digests.json`, `scripts/print_locked_image.py`, `scripts/pull_locked_image.py`, `scripts/run_in_locked_image.py`, `scripts/package_level_sbom.py`, `scripts/validate_release_candidate.py`, `plugins/wire/scripts/wire_release_image.py`, `scripts/validate_release_candidate.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/print_locked_image.py` — Print a digest-pinned image reference from the repository lock. | `scripts/pull_locked_image.py` — Pull a digest-pinned image from the repository lock. | `scripts/run_in_locked_image.py` — Run a command inside the digest-pinned wire-tools image. Resolves the image ref from ``docker/image-digests.json`` (same lock the publish workflow writes), pulls it when absent, then ``docker run``s the given command with the repository bind-mounted at its…"
+          "content": "Primary sources: `docker/image-digests.json`, `scripts/print_locked_image.py`, `scripts/pull_locked_image.py`, `scripts/run_in_locked_image.py`, `scripts/package_level_sbom.py`, `scripts/validate_release_candidate.py`, `plugins/wire/scripts/wire_release_image.py`, `scripts/validate_release_candidate.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "A digest lock pins identity; attestation proves the published artifact chain; SBOM supports supply-chain review. None of these alone proves functional correctness. Do not describe checked-in development pins as rewritten by normal feature PRs if the publisher owns them."
@@ -442,7 +464,7 @@
       "purpose": "Document Trivy gates, SARIF/code scanning, container hardening audits, license/notice controls, dependency update surveillance, deferrals, and approved exceptions.",
       "page_notes": [
         {
-          "content": "Primary sources: `scripts/trivy_gate_triage.py`, `scripts/check_dependency_updates.py`, `scripts/dependency_update_deferrals.json`, `THIRD_PARTY_NOTICES.md`, `.trivyignore`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/trivy_gate_triage.py` — Triage Trivy image-gate findings for the publish workflows. Reads a Trivy JSON report (from ``trivy image --format json``) and groups HIGH/CRITICAL findings into the handling buckets the family uses: - ``re-resolve``: packages inside the OpenHands SDK… | `scripts/check_dependency_updates.py` — Report dependency updates without modifying repository source files. Surfaces checked: direct/dev PyPI dependencies (compared against the resolved versions in uv.lock), uv.lock transitive drift via `uv lock --upgrade --dry-run`, the uv required-version pin,…"
+          "content": "Primary sources: `scripts/trivy_gate_triage.py`, `scripts/check_dependency_updates.py`, `scripts/dependency_update_deferrals.json`, `THIRD_PARTY_NOTICES.md`, `.trivyignore`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Vulnerability and license controls are policy gates with explicit waivers or deferrals, not informal judgment. Do not hide known upstream limitations; state whether a finding is fixed, deferred, waived, or not applicable."
@@ -466,14 +488,15 @@
         {
           "content": "Emphasize the difference between local verification, PR CI, locked-image e2e, release verification, and user/physical validation."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Tests, verify_all, and Coverage",
       "purpose": "Document unit/integration tests, verify_all stages/groups/shards, structural coverage ratchets, mutation probes, plugin-load checks, docs checks, negative tests, and how to choose the smallest useful verification.",
       "page_notes": [
         {
-          "content": "Primary sources: `tests`, `scripts/verify_all.py`, `scripts/structural_coverage.py`, `scripts/check_plugin_load.py`, `scripts/verify_docs.py`, `scripts/verify_all.py`, `scripts/structural_coverage.py`, `scripts/check_plugin_load.py`, `scripts/mutation_probe.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/verify_all.py` — Run the canonical repository verification stages. Commands declared `barrier=True` always run alone in declaration order; consecutive non-barrier commands run in parallel up to `--jobs` workers. `--group`, `--match`, and `--shard K/N` select subsets so CI can… | `scripts/structural_coverage.py` — Structural coverage beyond coverage.py: C2, MCC, MC/DC and boundary values. coverage.py measures statement (C0) and branch (C1) coverage. This module adds the criteria it cannot see, measured inside the normal pytest run: * decision coverage including… | `scripts/check_plugin_load.py` — Load plugins/wire through the OpenHands SDK plugin loader and assert the expected agents, skills, commands, hooks, and manifest version. Exits 0 on success and prints a one-line summary; exits 1 listing every mismatch. Intended for the `plugin-load` CI job."
+          "content": "Primary sources: `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "A skipped test is not evidence. Coverage floors measure structural execution, not product correctness. Plugin-load checks prove asset registration, not a completed domain workflow. Match the verification claim to the exact revision and lane that ran."
@@ -489,7 +512,7 @@
       "purpose": "Document CI workflows, required checks, workflow lint/security, image publishing, release approvals/versioning, post-merge boundaries, maintenance automations, and operational runbooks.",
       "page_notes": [
         {
-          "content": "Primary sources: `.github/workflows/cache-sweep.yml`, `.github/workflows/check-dependency-updates.yml`, `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/container-audit.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/ghcr-tag-retention.yml`, `.github/workflows/locked-image-check.yml`, `.github/workflows/main-ci-failure-issue.yml`, `.github/workflows/mutation.yml`, `.github/workflows/pr-branch-cleanup.yml`, `.github/workflows/publish-wire-images.yml`, `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/workflow-lint.yml`, `docs/operations.md`, `scripts/validate_release_candidate.py`, `automations/README.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/validate_release_candidate.py` — Resolve and verify the wire tools candidate for a release tag."
+          "content": "Primary sources: `.github/workflows/cache-sweep.yml`, `.github/workflows/check-dependency-updates.yml`, `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/container-audit.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/ghcr-tag-retention.yml`, `.github/workflows/locked-image-check.yml`, `.github/workflows/main-ci-failure-issue.yml`, `.github/workflows/mutation.yml`, `.github/workflows/pr-branch-cleanup.yml`, `.github/workflows/publish-wire-images.yml`, `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/workflow-lint.yml`, `docs/operations.md`, `scripts/validate_release_candidate.py`, `automations/README.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Required-check behavior is operational truth: a skipped job may satisfy a check, workflow_dispatch does not necessarily satisfy PR rules, and release/publish steps often have main-only or approval boundaries. Do not claim post-merge or production verification from a PR lane alone."
@@ -505,7 +528,7 @@
       "purpose": "Map worked examples, architecture decision records, research notes, feature evaluations, glossaries, and improvement notes; explain which are normative, historical, or exploratory.",
       "page_notes": [
         {
-          "content": "Primary sources: `examples`, `docs/adr`, `docs/research`, `docs/improvement-notes.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
+          "content": "Primary sources: `examples`, `docs/adr`, `docs/research`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "ADRs explain decisions and constraints but are not all equally current; research/evaluation notes may be exploratory or negative results. Examples demonstrate supported flows only for the inputs they actually use. Do not treat roadmap or research text as shipped behavior."
