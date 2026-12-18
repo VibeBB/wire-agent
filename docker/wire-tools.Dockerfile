@@ -116,6 +116,22 @@ RUN if ! getent group wire >/dev/null; then groupadd wire; fi \
     && mkdir -p /home/wire/.cache \
     && chown -R wire:wire /home/wire
 
+
+# Refresh apt security fixes after the heavy dependency layers. The publish
+# workflow passes a per-run cache buster so this intentionally cheap layer
+# cannot reuse a stale cached apt archive state.
+ARG SECURITY_UPDATE_CACHE_BUSTER=local
+RUN : "${SECURITY_UPDATE_CACHE_BUSTER}" \
+    && for attempt in 1 2 3 4 5; do \
+        apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update \
+        && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 upgrade -y --no-install-recommends \
+        && rm -rf /var/lib/apt/lists/* \
+        && break; \
+        [ "$attempt" = 5 ] && exit 1; \
+        echo "::warning::apt security-refresh attempt ${attempt} failed; retrying"; \
+        sleep $((attempt * 30)); \
+    done
+
 WORKDIR /opt/wire
 USER wire
 

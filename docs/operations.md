@@ -520,3 +520,10 @@ When sweeping dependencies to latest releases:
   coverage. Company/managed configuration is available but not adopted because
   the harness runs drawio only as a pinned export subprocess. No output size,
   framing, format, or CLI argument change is made.
+
+2026-12-18 publish-cache hardening: the tools-image publish build now passes a
+per-run `SECURITY_UPDATE_CACHE_BUSTER` build argument and the Dockerfile uses it
+in the final apt security-refresh layer. This preserves cache reuse for heavy
+toolchain/dependency layers while preventing a stale cached apt layer from
+hiding security fixes that were published after the pinned base digest. Local
+builds keep the deterministic `local` default.
