@@ -1,11 +1,11 @@
-ARG UV_VERSION=0.13.13
-ARG UV_DIGEST=sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af
+ARG UV_VERSION=0.14.0
+ARG UV_DIGEST=sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
 FROM ghcr.io/astral-sh/uv:${UV_VERSION}@${UV_DIGEST} AS uv
 
 FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG UV_VERSION=0.13.13
+ARG UV_VERSION=0.14.0
 ARG IMAGE_REVISION=unknown
 
 # Fail the build when the left side of a verification pipe (curl|sha256sum)
@@ -26,8 +26,8 @@ LABEL org.opencontainers.image.source="https://github.com/VibeBB/wire-agent" \
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-ARG DRAWIO_DESKTOP_VERSION=32.8.0
-ARG DRAWIO_DESKTOP_SHA256=4c1b6a9a6c9faf6659c856aec830685e7ee0c95ebe2ed22896babe49c1ca468e
+ARG DRAWIO_DESKTOP_VERSION=32.8.8
+ARG DRAWIO_DESKTOP_SHA256=7860ada2c05ae432295a837f361876e16a54c674ecef9d089aa55825b3093ab5
 
 # apt resilience: Acquire::Retries covers single fetches, not a mirror that
 # is down for minutes (archive.ubuntu.com outage killed several builds).

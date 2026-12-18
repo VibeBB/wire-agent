@@ -1,5 +1,19 @@
 # Dependency updates
 
+## 2026-12-18 update (sdk 1.73.1, uv 0.14.0, codeql-action v4.39.7)
+
+sdk/tools `==1.67.0` -> `==1.73.1`, uv `==0.13.13` -> `==0.14.0`,
+pytest-xdist `3.8.0` -> `3.9.0`, ruff `0.17.6` -> `0.17.8`, and
+codeql-action v4.39.6 -> v4.39.7. Python lockfiles were regenerated with
+uv 0.14.0, including checker-visible transitive maintenance updates. The
+dependency checker now parses uv dry-run update lines from stderr as well as
+stdout because uv 0.14.0 emits those lines on stderr; this keeps the
+transitive-drift surface exhaustive.
+Full shared changelog review:
+[SDK v1.73.1 feature evaluation](research/sdk-v1.73.1-feature-evaluation.md).
+
+Repo-specific update: drawio-desktop `32.8.0` -> `32.8.8`. The 32.8.8 notes state that all desktop/core changes from 32.8.0 through 32.8.8 are included; Electron/security-fuse, CLI, export, layout, rotation, grid and print fixes are adopted implicitly. Managed/company configuration is not adopted because drawio remains a pinned export subprocess.
+
 ## 2026-12-10 update (sdk 1.67.0, codeql-action v4.39.6)
 
 sdk/tools `==1.66.0` -> `==1.67.0`, codeql-action v4.39.5 -> v4.39.6.
@@ -82,8 +96,8 @@ Full changelog review:
 
 | Package | Pin | Source | Decision |
 | --- | --- | --- | --- |
-| openhands-sdk | `==1.67.0` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
-| openhands-tools | `==1.67.0` | PyPI | Exact pin — matches SDK. |
+| openhands-sdk | `==1.73.1` | PyPI | Exact pin — plugin API contract; same pin as the sibling plugins so a merged conversation sees one SDK. |
+| openhands-tools | `==1.73.1` | PyPI | Exact pin — matches SDK. |
 
 The `sdk-check` group is installed by default (`tool.uv default-groups`) so
 pyright strict can type `check_plugin_load.py`; the Docker image excludes it
@@ -103,7 +117,7 @@ via `uv export --no-dev --no-group sdk-check`.
 
 | Tool | Pin | Where |
 | --- | --- | --- |
-| uv | `==0.13.13` | `[tool.uv] required-version` |
+| uv | `==0.14.0` | `[tool.uv] required-version` |
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 (+3.15 canary leg) | pyproject `requires-python` |
 | zizmor | `1.33.1` (sha256-verified wheel) | `workflow-lint.yml` |
 | actionlint | `v1.7.12` (sha256-verified tarball) | `workflow-lint.yml` |
@@ -127,7 +141,7 @@ All `uses:` entries are pinned to a 40-char SHA with a `# vX.Y.Z` comment:
 | Item | Pin | Where |
 | --- | --- | --- |
 | debian base image | `13-slim` | `docker/wire-tools.Dockerfile` `FROM` |
-| uv | `0.13.13` | `docker/wire-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
+| uv | `0.14.0` | `docker/wire-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
 | Python in image | `3.14` | `uv python install` inside the Dockerfile |
 
 ## Workflow git clone pins
