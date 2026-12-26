@@ -1,5 +1,10 @@
 # Dependency updates
 
+## 2026-12-26 update (mcp 2.4.1, harden-runner v2.24.1)
+
+mcp `2.3.0` -> `2.4.1`, harden-runner `v2.24.0` -> `v2.24.1`, and Python lockfiles were regenerated with uv 0.14.0, including checker-visible transitive maintenance updates. Heavyweight external artifacts were downloaded and hash-verified before pinning. The dependency checker reports zero non-deferred outdated rows after the sweep. Full changelog review: [dependency sweep 2026-12-26](research/dependency-sweep-2026-12-26.md).
+Repo-specific updates: drawio-desktop `32.8.8` -> `33.0.9`.
+
 ## 2026-12-18 update (sdk 1.73.1, uv 0.14.0, codeql-action v4.39.7)
 
 sdk/tools `==1.67.0` -> `==1.73.1`, uv `==0.13.13` -> `==0.14.0`,
@@ -90,7 +95,7 @@ Full changelog review:
 | Package | Pin | Source | Decision |
 | --- | --- | --- | --- |
 | pydantic | `>=2` | PyPI | Floor pin — v2 API only (`model_validate`, `model_dump`). |
-| mcp | `>=1.29,<2` | PyPI | stdio server boundary; `<2` caps the breaking major. |
+| mcp | `>=2` | PyPI | stdio server boundary; v2 runtime adopted in the 2026-11-14 sweep. |
 
 ## SDK check group (plugin-load / install smoke only)
 

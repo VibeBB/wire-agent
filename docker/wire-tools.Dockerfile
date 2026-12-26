@@ -26,8 +26,8 @@ LABEL org.opencontainers.image.source="https://github.com/VibeBB/wire-agent" \
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-ARG DRAWIO_DESKTOP_VERSION=32.8.8
-ARG DRAWIO_DESKTOP_SHA256=7860ada2c05ae432295a837f361876e16a54c674ecef9d089aa55825b3093ab5
+ARG DRAWIO_DESKTOP_VERSION=33.0.9
+ARG DRAWIO_DESKTOP_SHA256=906389db3214e431909eff8b882f06cbd28df363fecc77def066b6ce0f4ca8de
 
 # apt resilience: Acquire::Retries covers single fetches, not a mirror that
 # is down for minutes (archive.ubuntu.com outage killed several builds).
