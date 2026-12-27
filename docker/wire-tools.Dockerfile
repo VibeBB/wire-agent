@@ -146,3 +146,7 @@ report = json.load(open("/tmp/smoke-out/design-report.json", encoding="utf-8"))
 assert report["verdict"] == "pass", report
 print("image smoke check: verdict pass")
 PY
+
+# CIS Docker DS-0026: the image is a batch CLI, not a long-running service —
+# mark the absence of a probe explicitly instead of leaving it undefined.
+HEALTHCHECK NONE
